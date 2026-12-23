@@ -1,0 +1,109 @@
+#include "EditorPromptPresenter.h"
+
+#include <algorithm>
+#include <iterator>
+
+namespace nioh::icons {
+
+namespace {
+
+struct KeyLabel {
+    std::uint32_t code;
+    std::u16string_view text;
+};
+
+// Plain labels for the original editor catalog and the verified Grave
+// extension. The assignment resolver still controls whether a code is usable.
+constexpr KeyLabel keyboardLabels[] = {
+    {0x01, u"Esc"}, {0x02, u"1"}, {0x03, u"2"}, {0x04, u"3"},
+    {0x05, u"4"}, {0x06, u"5"}, {0x07, u"6"}, {0x08, u"7"},
+    {0x09, u"8"}, {0x0A, u"9"}, {0x0B, u"0"}, {0x0C, u"-"},
+    {0x0E, u"Backspace"}, {0x0F, u"Tab"}, {0x10, u"Q"}, {0x11, u"W"},
+    {0x12, u"E"}, {0x13, u"R"}, {0x14, u"T"}, {0x15, u"Y"},
+    {0x16, u"U"}, {0x17, u"I"}, {0x18, u"O"}, {0x19, u"P"},
+    {0x1A, u"["}, {0x1B, u"]"}, {0x1C, u"Enter"}, {0x1D, u"Left Ctrl"},
+    {0x1E, u"A"}, {0x1F, u"S"}, {0x20, u"D"}, {0x21, u"F"},
+    {0x22, u"G"}, {0x23, u"H"}, {0x24, u"J"}, {0x25, u"K"},
+    {0x26, u"L"}, {0x27, u";"}, {0x29, u"Grave"}, {0x2A, u"Left Shift"},
+    {0x2B, u"Backslash"}, {0x2C, u"Z"}, {0x2D, u"X"}, {0x2E, u"C"},
+    {0x2F, u"V"}, {0x30, u"B"}, {0x31, u"N"}, {0x32, u"M"},
+    {0x33, u","}, {0x34, u"."}, {0x35, u"Slash"}, {0x36, u"Right Shift"},
+    {0x38, u"Left Alt"}, {0x39, u"Space"}, {0x47, u"Num 7"}, {0x48, u"Num 8"},
+    {0x49, u"Num 9"}, {0x4B, u"Num 4"}, {0x4C, u"Num 5"}, {0x4D, u"Num 6"},
+    {0x4F, u"Num 1"}, {0x50, u"Num 2"}, {0x51, u"Num 3"}, {0x52, u"Num 0"},
+    {0x53, u"Num Decimal"}, {0x56, u"OEM 102"}, {0x90, u"Caret"}, {0x91, u"@"},
+    {0x92, u":"}, {0x9D, u"Right Ctrl"}, {0xB8, u"Right Alt"}, {0xC7, u"Home"},
+    {0xC8, u"Up"}, {0xC9, u"Page Up"}, {0xCB, u"Left"}, {0xCD, u"Right"},
+    {0xCF, u"End"}, {0xD0, u"Down"}, {0xD1, u"Page Down"}, {0xD2, u"Insert"},
+    {0xD3, u"Delete"}
+};
+
+std::u16string_view keyboardLabel(std::uint32_t code) noexcept {
+    const auto match = std::lower_bound(
+        std::begin(keyboardLabels), std::end(keyboardLabels), code,
+        [](const KeyLabel& label, std::uint32_t value) { return label.code < value; });
+    return match != std::end(keyboardLabels) && match->code == code
+        ? match->text : std::u16string_view{};
+}
+
+std::u16string_view mouseLabel(std::uint32_t selector) noexcept {
+    switch (selector) {
+    case 4: return u"LMB";
+    case 5: return u"RMB";
+    case 6: return u"MMB";
+    case 7: return u"Wheel Up";
+    case 8: return u"Wheel Down";
+    case 9: return u"Mouse X1";
+    case 10: return u"Mouse X2";
+    default: return {};
+    }
+}
+
+bool appendBinding(std::u16string& text, const Binding& binding,
+                   std::u16string_view primaryLabel) {
+    if (primaryLabel.empty()) return false;
+
+    std::u16string_view requiredLabel;
+    if (binding.requiredKeyboardKey) {
+        requiredLabel = keyboardLabel(*binding.requiredKeyboardKey);
+        if (requiredLabel.empty()) return false;
+    }
+
+    if (!text.empty()) text += u" / ";
+    if (!requiredLabel.empty()) {
+        text += requiredLabel;
+        text += u" + ";
+    }
+    text += primaryLabel;
+    return true;
+}
+
+}
+
+std::optional<std::u16string> presentEditorPrompt(
+    const EditorPromptRequest& request, const InputCapabilities& capabilities) {
+    if (request.context.group != 0 || request.context.row != 0 ||
+        request.control != 11 || request.originalPrompt != u"^00~SQUARE~") {
+        return std::nullopt;
+    }
+
+    const auto resolution = resolveAssignment(request.context, request.fields, capabilities);
+    if (resolution.status != ResolutionStatus::Resolved ||
+        resolution.promptShape != PromptShape::SingleSymbol) {
+        return std::nullopt;
+    }
+
+    std::u16string text;
+    if (resolution.keyboard &&
+        !appendBinding(text, *resolution.keyboard, keyboardLabel(resolution.keyboard->primary))) {
+        return std::nullopt;
+    }
+    if (resolution.mouse &&
+        !appendBinding(text, *resolution.mouse, mouseLabel(resolution.mouse->primary))) {
+        return std::nullopt;
+    }
+    if (text.empty()) return std::nullopt;
+    return text;
+}
+
+}
