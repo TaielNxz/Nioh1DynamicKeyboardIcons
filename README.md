@@ -18,6 +18,29 @@ The stage-2 text presenter is implemented for the initial assignment-editor prot
 
 Live integration is pending. The game-facing adapter must verify the current editor row, selected editing profile, original prompt, and text ownership/lifetime before passing these values to the presenter. A test in the open editor must confirm that the attack prompt changes while other actions using SQUARE remain unaffected, and that the resulting text fits the control.
 
+## External configurator
+
+The build includes the standalone `Nioh1IconConfigurator` executable. It reads decoded controls CSV files and manual changes, and writes a versioned JSON configuration. In PowerShell 7, set `$configurator` to the built executable.
+
+```powershell
+$configurator = '.\build\Release\Nioh1IconConfigurator.exe'
+& $configurator --import .\muestra-controles.csv > .\icons.json
+& $configurator --import .\muestra-controles.csv --set 0 0 1 0x39 - - - > .\icons-edited.json
+& $configurator --set 0 0 1 - - 4 - > .\icons-manual.json
+```
+
+With a single-configuration generator such as Ninja, the executable is directly under the build directory. In Windows PowerShell 5.1, pipe the output to `Out-File -Encoding utf8` to export UTF-8.
+
+Each `--set` takes group, row, profile, key, keyboard modifier, mouse selector, and mouse modifier. Use decimal or `0x` codes and `-` for an empty field. The second example sets Weak Attack to Space in the keyboard and mouse profile. The third suggests a left mouse click using manual input alone. Repeat `--set` to edit additional rows. Group and row refer to the action catalog. Profile `0` is keyboard only. Profile `1` supports keyboard and mouse.
+
+Import accepts UTF-8 CSV with one row per action and this header:
+
+```text
+grupo,fila,etiqueta,perfil_guardado,tecla0,tecla1,adicional0,adicional1,adicional_mouse,mouse
+```
+
+The export preserves the imported profile and includes a record for each action and profile supplied. A missing binding is `null`. For a binding, `key-39` and `mouse-04` are examples of suggested icon identifiers derived from the input code. Modifiers remain separate. `requiresExtendedInput` identifies a binding outside the original game's catalog. The executable can run without Nioh or ExtendedInput. Displaying the exported suggestions in-game is pending.
+
 ## Build and test
 
 From a C++17 development environment with CMake and a C++ compiler:

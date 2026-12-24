@@ -11,6 +11,12 @@ if(MSVC)
     target_compile_options(DynamicInputIconsCore PRIVATE /W4 /permissive- /utf-8)
 endif()
 
+add_executable(Nioh1IconConfigurator src/configurator/Main.cpp)
+target_link_libraries(Nioh1IconConfigurator PRIVATE DynamicInputIconsCore)
+if(MSVC)
+    target_compile_options(Nioh1IconConfigurator PRIVATE /W4 /permissive- /utf-8)
+endif()
+
 include(CTest)
 option(NIOH_BUILD_DIAGNOSTIC "Build the local diagnostic module" OFF)
 
@@ -33,6 +39,11 @@ if(NIOH_BUILD_DIAGNOSTIC)
 endif()
 
 if(BUILD_TESTING)
+    add_test(NAME IconConfiguratorTest
+        COMMAND ${CMAKE_COMMAND}
+            "-DCONFIGURATOR=$<TARGET_FILE:Nioh1IconConfigurator>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/IconConfiguratorTest.cmake")
+
     add_executable(AssignmentResolverTest tests/AssignmentResolverTest.cpp)
     target_link_libraries(AssignmentResolverTest PRIVATE DynamicInputIconsCore)
     if(MSVC)
