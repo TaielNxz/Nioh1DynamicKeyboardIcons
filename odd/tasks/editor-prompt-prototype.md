@@ -8,12 +8,14 @@ Branch: development | Delivery: local work-unit commits | Tests: CMake/CTest (C+
 - S3. Validate actual editor behavior, including profile selection, the correct row and original text handoff, before enabling a live presentation path. The research distinguishes these pending observations from static evidence.
 - S4. "Sí, te autorizo." Prepare and install the requested local diagnostic module for the user to test in Nioh. The available mod loader supports DLL discovery and loading; its documented interface supplies no editor events. The diagnostic first verifies load, host identity and explicitly labeled fixture outputs. Live editor observation remains a separate acceptance requirement.
 - S5. "Perfecto, conectá el presentador al editor de Nioh y avisame cuando tenga que chekear en el juego" — connect the verified Weak Attack action key and the active editor assignment to the game's symbol delivery. Keep the existing icon when the build, call site, action, control, prompt, or assignment cannot be verified. Test the live rendering and reassignment with the user.
+- S6. "Perfecto, ahora extendé los iconos dinámicos al resto de las acciones del editor." "Avisame cuando tenga que probarlos en el juego." Extend the verified delivery path to the five action tables and both profiles, preserving original prompts for unassigned or unrecognized rows.
 
 ## Tasks
 - [x] T1 (S1–S2, inline) Implemented and tested the single-row editor text presenter against captured and reassigned input snapshots. RED and GREEN observed. Commit 677e360.
 - [x] T2 (S4, inline) Built, tested and installed the local diagnostic module in an isolated mod directory. Risk: item 5 (local game deployment); independently verified. Commit 6a22db2.
 - [ ] T3 (S3, live validation) Connect the presenter to the game editor after validating the live context and text handoff. Pending editor integration evidence.
-- [ ] T4 (S1–S3, S5, inline) Build the opt-in native delivery adapter and verify its forwarding and standalone installation. Independent verification for risk items 4 and 5 (runtime interception and local game deployment).
+- [x] T4 (S1–S3, S5, inline) Built and independently verified the opt-in native delivery adapter. The user confirmed the Weak Attack prompt changed in game, and the current game log confirms activation. Commit 7b193b2. Risk items 4 and 5 (runtime interception and local game deployment).
+- [ ] T5 (S6, inline) Resolve each displayed row's assignment independently, including rows that share controller symbols, composite symbols, mouse movement, and menu headings. Risk item 5 (replacement of the installed prototype).
 
 ## Log
 - L1 (user request): "Perfecto, continua con la segunda etapa."
@@ -33,3 +35,16 @@ Branch: development | Delivery: local work-unit commits | Tests: CMake/CTest (C+
 - L14 (user request): "Perfecto, conectá el presentador al editor de Nioh y avisame cuando tenga que chekear en el juego"
 - L15: Commit 684ade2 contains the action-key presenter and its snapshot regression tests. The experimental editor adapter verifies the host hash and both loaded-code signatures before redirecting the symbol call. The relay passes the original return address and menu record, and the replacement lifetime extends to process exit. The original delivery is used for other callers, actions, and invalid data.
 - L16: The delivery gate failed against the stub, then the Release suite passed 9/9 including the x64 relay test. Independent verification also passed 9/9 in isolation and rejected three unsupported host fixtures without changing their executable or DLL bytes. The compiled module imports no ExtendedInput component. Runtime screen, width, and refresh checks are pending. Rollback from the local game test is to close Nioh and move only the separate editor test folder outside the loader's mods directory.
+- L17 (user observation):
+
+  > 2. Omitir esta vez.
+  >
+  > El icono de ataque flojo se modifica correctamente, funciona tal cual lo indicaste.
+
+  Native review was declined only for 7b193b2. The native loader recorded the editor DLL and the integration log confirms activation for the current game process. A read-only check found Weak Attack selected with J and LMB and Medium Stance with MMB in profile 1. The user confirmed the visual change. The integration log records activation, so it cannot distinguish an in-place redraw from a redraw after reopening the page.
+- L18 (user request):
+
+  > Perfecto, ahora extendé los iconos dinámicos al resto de las acciones del editor.
+  > Avisame cuando tenga que probarlos en el juego.
+
+  The editor delivery adapter now resolves all five action tables while keeping the same verified call site. It maps menu records to the correct assignment rows, rejects six headings and two padding slots, and validates the record before reading the current profile's assignments. The presenter preserves continuation markers and parenthetical qualifiers on supported prompts. The focused tests failed on the old implementation and the Release suite passed 9/9 after the change. The independent probe passed 120 catalog mappings, 480 profile/language cases, and 4,800 fallback cases. The DLL can be rolled back independently of other mods.

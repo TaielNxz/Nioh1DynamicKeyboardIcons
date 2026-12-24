@@ -16,11 +16,16 @@ struct EditorPromptRequest {
     AssignmentFields fields;
 };
 
-// Restricts the first text prototype to the documented attack row. An empty
-// result tells the editor adapter to keep its original text unchanged.
+// An empty result keeps the original text for an unrecognized or unassigned row.
 std::optional<std::u16string> presentEditorPrompt(
     const EditorPromptRequest& request,
     const InputCapabilities& capabilities = {});
+
+inline AssignmentFields decodeEditorAssignment(
+    const std::array<std::uint32_t, 6>& record) noexcept {
+    const auto& [keyboard0, keyboard1, keyboardModifier0, keyboardModifier1, mouseModifier, mouse] = record;
+    return {{keyboard0, keyboard1}, {keyboardModifier0, keyboardModifier1}, mouseModifier, mouse};
+}
 
 // Use the key of the action being drawn, from the editor's menu record.
 // The assignment record follows the live settings table's six-field order.

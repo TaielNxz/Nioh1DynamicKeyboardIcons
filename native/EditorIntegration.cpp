@@ -14,7 +14,6 @@ extern "C" void EditorDeliveryRelay();
 
 namespace {
 using namespace nioh::icons::editor;
-using nioh::icons::EditorActionPromptRequest;
 using nioh::icons::host::modulePath;
 using nioh::icons::host::supportedHost;
 
@@ -22,11 +21,15 @@ using DeliverText = std::uint8_t (*)(void*, std::uint32_t, const char16_t*, std:
 std::atomic<DeliverText> original{};
 std::uintptr_t image{};
 
-template <typename T>
-bool readGame(std::uintptr_t address, T& value) noexcept {
+bool readGameBytes(std::uintptr_t address, void* value, SIZE_T size) noexcept {
     SIZE_T bytesRead = 0;
     return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(address),
-                             &value, sizeof(value), &bytesRead) && bytesRead == sizeof(value);
+                             value, size, &bytesRead) && bytesRead == size;
+}
+
+template <typename T>
+bool readGame(std::uintptr_t address, T& value) noexcept {
+    return readGameBytes(address, &value, sizeof(value));
 }
 
 struct MenuRow {
@@ -45,27 +48,30 @@ const std::u16string& keepForProcessLifetime(std::u16string text) {
     return *store->labels.emplace(std::move(text)).first;
 }
 
-std::optional<std::u16string> resolveReplacement(std::uintptr_t menuRow, std::uint32_t control,
-                                                  const char16_t* text, std::int32_t length) {
-    constexpr std::u16string_view square = u"^00~SQUARE~";
-    if (!text || length != static_cast<std::int32_t>(square.size() + 1)) return std::nullopt;
-
-    MenuRow record{};
-    std::array<char16_t, square.size() + 1> originalText{};
-    std::uintptr_t settings{};
-    EditorActionPromptRequest request{};
-    if (!readGame(menuRow, record) || record.row != 0 ||
-        !readGame(reinterpret_cast<std::uintptr_t>(text), originalText) ||
-        originalText.back() != u'\0' ||
-        !readGame(image + 0x1B456C0, request.profile) || request.profile > 1 ||
-        !readGame(image + 0x189F420, settings) || !settings ||
-        !readGame(settings + 0xC84, request.assignmentRecord)) {
+std::optional<std::u16string> resolveReplacement(const EditorDelivery& delivery,
+                                                std::uintptr_t menuRow, std::uint32_t control,
+                                                const char16_t* text, std::int32_t length) {
+    std::array<char16_t, 96> originalText{};
+    if (!text || length < 2 || length > static_cast<std::int32_t>(originalText.size())) {
         return std::nullopt;
     }
-    request.actionKey = record.actionKey;
-    request.control = control;
-    request.originalPrompt = {originalText.data(), square.size()};
-    return nioh::icons::presentEditorActionPrompt(request);
+    const auto size = static_cast<std::size_t>(length);
+    const std::u16string_view prompt(originalText.data(), size - 1);
+    MenuRow record{};
+    std::array<std::uint32_t, 6> assignment{};
+    std::uint32_t profile{};
+    std::uintptr_t settings{};
+    if (!readGame(menuRow, record) || record.row != delivery.row || !record.actionKey ||
+        !readGameBytes(reinterpret_cast<std::uintptr_t>(text), originalText.data(), size * sizeof(char16_t)) ||
+        originalText[size - 1] != u'\0' || prompt.find(u'\0') != std::u16string_view::npos ||
+        !readGame(image + 0x1B456C0, profile) || profile > 1 ||
+        !readGame(image + 0x189F420, settings) || !settings ||
+        !readGame(settings + delivery.assignmentOffset, assignment)) {
+        return std::nullopt;
+    }
+    return nioh::icons::presentEditorPrompt(
+        {{nioh::icons::Screen::AssignmentEditor, delivery.group, delivery.row, profile},
+         control, prompt, nioh::icons::decodeEditorAssignment(assignment)});
 }
 
 bool matchesImageCode() noexcept {
@@ -130,7 +136,7 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
             return 0;
         }
         if (!install(static_cast<HMODULE>(module), log)) return 1;
-        log << "Editor integration active for the Weak Attack symbol.\n";
+        log << "Editor integration active for the five action groups.\n";
         return 0;
     } catch (...) {
         return 1;
@@ -142,9 +148,9 @@ extern "C" std::uint8_t DeliverEditorPrompt(void* panel, std::uint32_t control,
                                             const char16_t* text, std::int32_t length,
                                             std::uintptr_t caller, std::uintptr_t menuRow) noexcept {
     const auto deliver = original.load(std::memory_order_acquire);
-    if (isWeakAttackDelivery(image, caller, menuRow, control)) {
+    if (const auto delivery = resolveEditorDelivery(image, caller, menuRow, control)) {
         try {
-            if (auto replacement = resolveReplacement(menuRow, control, text, length)) {
+            if (auto replacement = resolveReplacement(*delivery, menuRow, control, text, length)) {
                 const auto& retained = keepForProcessLifetime(std::move(*replacement));
                 text = retained.c_str();
                 length = static_cast<std::int32_t>(retained.size() + 1);

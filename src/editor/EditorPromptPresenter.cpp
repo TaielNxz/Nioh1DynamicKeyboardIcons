@@ -48,6 +48,10 @@ std::u16string_view keyboardLabel(std::uint32_t code) noexcept {
 
 std::u16string_view mouseLabel(std::uint32_t selector) noexcept {
     switch (selector) {
+    case 0: return u"Mouse Up";
+    case 1: return u"Mouse Down";
+    case 2: return u"Mouse Left";
+    case 3: return u"Mouse Right";
     case 4: return u"LMB";
     case 5: return u"RMB";
     case 6: return u"MMB";
@@ -57,6 +61,45 @@ std::u16string_view mouseLabel(std::uint32_t selector) noexcept {
     case 10: return u"Mouse X2";
     default: return {};
     }
+}
+
+struct PromptDecoration {
+    bool continuation;
+    std::u16string_view qualifier;
+};
+
+void skipSpaces(std::u16string_view& text) noexcept {
+    while (!text.empty() && text.front() == u' ') text.remove_prefix(1);
+}
+
+std::optional<PromptDecoration> parseOriginalPrompt(std::u16string_view text) noexcept {
+    skipSpaces(text);
+    const bool continuation = !text.empty() && text.front() == u'+';
+    if (continuation) text.remove_prefix(1);
+    constexpr std::u16string_view prefix = u"^00~";
+    for (;;) {
+        skipSpaces(text);
+        if (text.substr(0, prefix.size()) != prefix) return std::nullopt;
+        text.remove_prefix(prefix.size());
+        const auto end = text.find(u'~');
+        if (end == std::u16string_view::npos || end == 0 ||
+            !std::all_of(text.begin(), text.begin() + end, [](char16_t c) {
+                return (c >= u'A' && c <= u'Z') || (c >= u'0' && c <= u'9') || c == u'_';
+            })) return std::nullopt;
+        text.remove_prefix(end + 1);
+        skipSpaces(text);
+        if (text.empty() || text.front() != u'+') break;
+        text.remove_prefix(1);
+    }
+    while (!text.empty() && text.back() == u' ') text.remove_suffix(1);
+    if (!text.empty()) {
+        const bool parenthetical = (text.front() == u'(' && text.back() == u')') ||
+            (text.front() == u'（' && text.back() == u'）');
+        if (!parenthetical || text.find_first_of(u"^~") != std::u16string_view::npos) {
+            return std::nullopt;
+        }
+    }
+    return PromptDecoration{continuation, text};
 }
 
 bool appendBinding(std::u16string& text, const Binding& binding,
@@ -82,16 +125,12 @@ bool appendBinding(std::u16string& text, const Binding& binding,
 
 std::optional<std::u16string> presentEditorPrompt(
     const EditorPromptRequest& request, const InputCapabilities& capabilities) {
-    if (request.context.group != 0 || request.context.row != 0 ||
-        request.control != 11 || request.originalPrompt != u"^00~SQUARE~") {
-        return std::nullopt;
-    }
+    if (request.control != 11) return std::nullopt;
+    const auto decoration = parseOriginalPrompt(request.originalPrompt);
+    if (!decoration) return std::nullopt;
 
     const auto resolution = resolveAssignment(request.context, request.fields, capabilities);
-    if (resolution.status != ResolutionStatus::Resolved ||
-        resolution.promptShape != PromptShape::SingleSymbol) {
-        return std::nullopt;
-    }
+    if (resolution.status != ResolutionStatus::Resolved) return std::nullopt;
 
     std::u16string text;
     if (resolution.keyboard &&
@@ -103,20 +142,24 @@ std::optional<std::u16string> presentEditorPrompt(
         return std::nullopt;
     }
     if (text.empty()) return std::nullopt;
+    if (decoration->continuation) text.insert(0, u"+ ");
+    if (!decoration->qualifier.empty()) {
+        text += u' ';
+        text += decoration->qualifier;
+    }
     return text;
 }
 
 std::optional<std::u16string> presentEditorActionPrompt(
     const EditorActionPromptRequest& request, const InputCapabilities& capabilities) {
     constexpr std::uint32_t weakAttackActionKey = 0x46CC4F8;
-    if (request.actionKey != weakAttackActionKey) return std::nullopt;
+    if (request.actionKey != weakAttackActionKey || request.originalPrompt != u"^00~SQUARE~") {
+        return std::nullopt;
+    }
 
-    const auto& [keyboard0, keyboard1, keyboardModifier0, keyboardModifier1,
-                 mouseModifier, mouse] = request.assignmentRecord;
     return presentEditorPrompt(
         {{Screen::AssignmentEditor, 0, 0, request.profile},
-         request.control, request.originalPrompt,
-         {{keyboard0, keyboard1}, {keyboardModifier0, keyboardModifier1}, mouseModifier, mouse}},
+         request.control, request.originalPrompt, decodeEditorAssignment(request.assignmentRecord)},
         capabilities);
 }
 

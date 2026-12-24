@@ -74,12 +74,12 @@ void testContextGuards() {
     request.control = 10;
     require(!presentEditorPrompt(request), "Must not replace the action name");
     request = original;
-    request.context.row = 1;
-    require(!presentEditorPrompt(request), "Must not replace a neighboring action");
+    request.context.row = 40;
+    require(!presentEditorPrompt(request), "Unknown action must keep the original");
     request = original;
-    request.context.group = 2;
-    request.context.row = 2;
-    require(!presentEditorPrompt(request), "Must not replace another SQUARE action");
+    request.context.group = 1;
+    request.context.row = 13;
+    require(!presentEditorPrompt(request), "A row without a symbol must remain unchanged");
     request = original;
     request.context.screen = Screen::Unknown;
     require(!presentEditorPrompt(request), "Unknown screen must keep the original");
@@ -87,11 +87,42 @@ void testContextGuards() {
     request.context.profile = 2;
     require(!presentEditorPrompt(request), "Unknown profile must keep the original");
     request = original;
-    request.originalPrompt = u"^00~TRIANGLE~";
-    require(!presentEditorPrompt(request), "Unexpected symbol must keep the original");
+    request.originalPrompt = u"^00~SQUARE";
+    require(!presentEditorPrompt(request), "Malformed symbol must keep the original");
     request = original;
     request.originalPrompt = u"";
     require(!presentEditorPrompt(request), "Absent symbol must keep the original");
+}
+
+void testAdditionalActions() {
+    auto request = attackPrompt();
+    request.context.row = 1;
+    request.originalPrompt = u"^00~TRIANGLE~";
+    request.fields = {{0x17, NoKey}, {NoKey, NoKey}, NoKey, 5};
+    expectText(request, u"RMB");
+    request.context.profile = 0;
+    expectText(request, u"I");
+
+    request.context = {Screen::AssignmentEditor, 2, 2, 1};
+    request.originalPrompt = u" + ^00~SQUARE~";
+    request.fields = {{0x24, NoKey}, {NoKey, NoKey}, NoKey, 6};
+    expectText(request, u"+ MMB");
+
+    request.context = {Screen::AssignmentEditor, 0, 19, 1};
+    request.originalPrompt = u"^00~TRIANGLE~+^00~CIRCLE~";
+    request.fields = {{NoKey, 0x24}, {NoKey, 0x1D}, NoKey, NoMouse};
+    expectText(request, u"Left Ctrl + J");
+
+    request.context.row = 11;
+    request.originalPrompt = u"^00~LEFT_STICK~ (Lightly)";
+    expectText(request, u"Left Ctrl + J (Lightly)");
+    request.originalPrompt = u"^00~LEFT_STICK~ injected";
+    require(!presentEditorPrompt(request), "An unsupported suffix must remain unchanged");
+
+    request.context = {Screen::AssignmentEditor, 1, 1, 1};
+    request.originalPrompt = u"^00~RIGHT_STICK_U~";
+    request.fields = {{NoKey, NoKey}, {NoKey, NoKey}, NoKey, 0};
+    expectText(request, u"Mouse Up");
 }
 
 void testVanillaInputLabels() {
@@ -116,10 +147,6 @@ void testVanillaInputLabels() {
     for (std::uint32_t selector = 4; selector <= 8; ++selector) {
         request.fields.mouseSelector = selector;
         expectText(request, expected[selector - 4]);
-    }
-    for (std::uint32_t selector = 0; selector < 4; ++selector) {
-        request.fields.mouseSelector = selector;
-        require(!presentEditorPrompt(request), "Unverified mouse movement must keep the original");
     }
 }
 
@@ -153,6 +180,7 @@ int main() {
         testActionKeyWithLiveSnapshots();
         testIndependentAlternatives();
         testContextGuards();
+        testAdditionalActions();
         testVanillaInputLabels();
         testOptionalExtensions();
         std::cout << "Verified the single-row editor prompt and vanilla/optional input label coverage.\n";
