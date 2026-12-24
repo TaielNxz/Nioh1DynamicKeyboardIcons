@@ -10,7 +10,7 @@ Branch: development | Delivery: local work-unit commits | Tests: CMake/CTest (C+
 
 ## Tasks
 - [x] T1 (S1–S2, inline) Implemented and tested the single-row editor text presenter against captured and reassigned input snapshots. RED and GREEN observed. Commit 677e360.
-- [x] T2 (S4, inline) Built, tested and installed the local diagnostic module in an isolated mod directory. Risk: item 5 (local game deployment); independently verified. Work-unit commit pending.
+- [x] T2 (S4, inline) Built, tested and installed the local diagnostic module in an isolated mod directory. Risk: item 5 (local game deployment); independently verified. Commit 6a22db2.
 - [ ] T3 (S3, live validation) Connect the presenter to the game editor after validating the live context and text handoff. Pending editor integration evidence.
 
 ## Log
@@ -22,3 +22,4 @@ Branch: development | Delivery: local work-unit commits | Tests: CMake/CTest (C+
 - L5 (user authorization): "Sí, te autorizo." Follow-up: "Continua". The user authorized preparation and installation of the diagnostic in their local Nioh installation. The game is closed and the intended diagnostic folder is absent. The supported loader contract provides DLL loading but no live editor-event interface. The first native diagnostic is a load and fixture self-test using owned data, with a clearly identified distinction between fixture results and live editor evidence.
 - L6: RED with built stubs: original tests 2/2 passed, both diagnostic tests failed. GREEN: MSVC 19.44 x64 C++17 Release/Ninja, CTest 4/4 and direct report passed. Independent verifier tested candidate 4/4, baseline 2/2 with identical baseline test outputs, and wrong-name, wrong-size and wrong-digest hosts; all rejected without modifying host/DLL. Retained size/digest probes as regression tests; final CTest 6/6 passed, DLL SHA-256 unchanged. No live game runtime harness has run yet. Rollback boundary: remove only the dedicated diagnostic DLL and its log with Nioh closed; existing mods are separate.
 - L7: Installation verified while Nioh was closed. Created the previously absent directory Z:/SteamLibrary/steamapps/common/Nioh/mods/Nioh1DynamicInputIcons and installed only Nioh1DynamicInputIconsDiagnostic.dll (50,176 bytes), SHA-256 B67AB7149F6E144FF5D0BA6D8805EFB300012522C63CAFEC3F4BC54324313E37, identical to the tested binary. The supported game disk identity was rechecked. Runtime loader log and editor observation depend on the user's manual launch. No actual dynamic editor replacement is claimed.
+- L8: Commit 6a22db2 assessed against ffded73 (native tier medium, review_due false, under_budget). Independent verifier completed the scoped deployment check; the diagnostic directory contains only the installed verified DLL before manual launch.
