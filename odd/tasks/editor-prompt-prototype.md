@@ -8,14 +8,19 @@ Branch: development | Delivery: local work-unit commits | Tests: CMake/CTest (C+
 - S3. Validate actual editor behavior, including profile selection, the correct row and original text handoff, before enabling a live presentation path. The research distinguishes these pending observations from static evidence.
 - S4. "Sí, te autorizo." Prepare and install the requested local diagnostic module for the user to test in Nioh. The available mod loader supports DLL discovery and loading; its documented interface supplies no editor events. The diagnostic first verifies load, host identity and explicitly labeled fixture outputs. Live editor observation remains a separate acceptance requirement.
 - S5. "Perfecto, conectá el presentador al editor de Nioh y avisame cuando tenga que chekear en el juego" — connect the verified Weak Attack action key and the active editor assignment to the game's symbol delivery. Keep the existing icon when the build, call site, action, control, prompt, or assignment cannot be verified. Test the live rendering and reassignment with the user.
-- S6. "Perfecto, ahora extendé los iconos dinámicos al resto de las acciones del editor." "Avisame cuando tenga que probarlos en el juego." Extend the verified delivery path to the five action tables and both profiles, preserving original prompts for unassigned or unrecognized rows.
+- S6. "Perfecto, ahora extendé los iconos dinámicos al resto de las acciones del editor." "Avisame cuando tenga que probarlos en el juego." Extend the verified delivery path to the five action tables and both profiles, preserving original prompts for unrecognized rows. S7 supersedes the previous unassigned fallback.
+
+- S7. "que las entradas que **no tienen teclas asignadas** no tengan iconos, que se muestre vacio, un cartel o un icono vacio." Verify a blank replacement.
+- S8. "que no se muestre J\RBM sino que se muestre un unico Icono, que sea el ultimo que se asigno." Verify changes in both directions and removal. Assume keyboard first without observed history.
 
 ## Tasks
 - [x] T1 (S1–S2, inline) Implemented and tested the single-row editor text presenter against captured and reassigned input snapshots. RED and GREEN observed. Commit 677e360.
 - [x] T2 (S4, inline) Built, tested and installed the local diagnostic module in an isolated mod directory. Risk: item 5 (local game deployment); independently verified. Commit 6a22db2.
 - [ ] T3 (S3, live validation) Connect the presenter to the game editor after validating the live context and text handoff. Pending editor integration evidence.
 - [x] T4 (S1–S3, S5, inline) Built and independently verified the opt-in native delivery adapter. The user confirmed the Weak Attack prompt changed in game, and the current game log confirms activation. Commit 7b193b2. Risk items 4 and 5 (runtime interception and local game deployment).
-- [ ] T5 (S6, inline) Resolve each displayed row's assignment independently, including rows that share controller symbols, composite symbols, mouse movement, and menu headings. Risk item 5 (replacement of the installed prototype).
+- [x] T5 (S6, inline) The five action groups are implemented, independently verified, and installed from d5f5c43. User confirmed in Nioh. Risk item 5 (replacement of the installed prototype).
+
+- [ ] T6 (S7-S8, inline, one presenter behavior) CTest and local DLL test. Risk item 5 for installation.
 
 ## Log
 - L1 (user request): "Perfecto, continua con la segunda etapa."
@@ -48,3 +53,6 @@ Branch: development | Delivery: local work-unit commits | Tests: CMake/CTest (C+
   > Avisame cuando tenga que probarlos en el juego.
 
   The editor delivery adapter now resolves all five action tables while keeping the same verified call site. It maps menu records to the correct assignment rows, rejects six headings and two padding slots, and validates the record before reading the current profile's assignments. The presenter preserves continuation markers and parenthetical qualifiers on supported prompts. The focused tests failed on the old implementation and the Release suite passed 9/9 after the change. The independent probe passed 120 catalog mappings, 480 profile/language cases, and 4,800 fallback cases. The DLL can be rolled back independently of other mods.
+- L19: Candidate d5f5c43 was assessed medium and under budget. Installed DLL hash 8675912D1EFA4DCA1494610BFCBA56EEB411130846BC0802F2C7743E4A9BE43C verified after the atomic replacement of the existing test DLL. Kept the original DLL in build-configurator/editor-d5f5c43-rollback. Pending live check across action categories and reassignment.
+- L20: "Funciona perfecto, ahora quisiera 2 cambios..." User confirmed T5. "actualmente se muestra el **icono original.**" "si lo ultimo asignado fue J , entonces se muestra el icono J, de lo contrario el icono RBM. actualmente se muestra un **icono doble.**" See S7-S8. Single local unit estimated under 200 lines, ask-on-risk. Observe active bindings within the process only.
+- L21: T6 initial tests failed on native fallback and combined alternatives. Focused test and 9/9 CTest passed. Independent checks passed 281 assertions and 11 baseline comparisons. Risks 4 (serialized history) and 5 (local DLL replacement). Visual acceptance pending.

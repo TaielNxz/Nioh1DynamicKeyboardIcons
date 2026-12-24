@@ -71,6 +71,10 @@ With the existing Nioh Native Mod Loader, use a separate `mods/Nioh1DynamicInput
 
 Build with x64 MSVC and set `NIOH_BUILD_EDITOR_INTEGRATION=ON`, `NIOH_MINHOOK_SOURCE_DIR` to a local MinHook v1.3.4 checkout, and `BUILD_SHARED_LIBS=OFF`. The `Nioh1DynamicInputIconsEditor.dll` build uses the native mod loader and links MinHook statically. Place the DLL and `MinHook-LICENSE.txt` in a separate folder under the loader's `mods/` directory.
 
-The module checks the Nioh 1.24.8.0 executable hash and the loaded editor code before activating. It uses the displayed row to look up one of 120 actions in five groups and substitutes an assignment label such as `J / LMB` when the game delivers that row's controller symbol. It handles both editor profiles, preserves conditional wording and continuation markers, and keeps the original for headings, unassigned rows and unsupported prompts. The modifier list is separate from the action tables. The editor log reports whether the hook activated. To uninstall, close Nioh and move the experimental module's folder outside `mods/`.
+The module checks the Nioh 1.24.8.0 executable hash and the loaded editor code before activating. It looks up one of 120 actions in five groups and displays a single binding for the active profile. Empty assignments leave the icon column blank. Headings and unsupported prompts retain the original text. Conditional wording, required modifiers and continuation markers remain visible on assigned rows.
+
+In the mixed profile, the last binding observed to change for that action wins. Clearing one binding shows the remaining one. The editor record has no timestamp. When both bindings are present on first display, keyboard wins. Unchanged redraws and simultaneous changes retain the previous choice. Selecting the same value again is indistinguishable from a redraw. History resets when Nioh exits.
+
+The modifier list is separate from the action tables. The editor log reports whether the hook activated. To uninstall, close Nioh and move the experimental module's folder outside `mods/`.
 
 To remove the diagnostic, close Nioh and remove the diagnostic DLL and its log from that dedicated directory.

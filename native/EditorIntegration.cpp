@@ -69,7 +69,10 @@ std::optional<std::u16string> resolveReplacement(const EditorDelivery& delivery,
         !readGame(settings + delivery.assignmentOffset, assignment)) {
         return std::nullopt;
     }
-    return nioh::icons::presentEditorPrompt(
+    static nioh::icons::EditorPromptHistory history;
+    static std::mutex historyMutex;
+    const std::lock_guard lock(historyMutex);
+    return history.present(
         {{nioh::icons::Screen::AssignmentEditor, delivery.group, delivery.row, profile},
          control, prompt, nioh::icons::decodeEditorAssignment(assignment)});
 }

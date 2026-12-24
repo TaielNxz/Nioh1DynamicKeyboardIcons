@@ -112,7 +112,6 @@ bool appendBinding(std::u16string& text, const Binding& binding,
         if (requiredLabel.empty()) return false;
     }
 
-    if (!text.empty()) text += u" / ";
     if (!requiredLabel.empty()) {
         text += requiredLabel;
         text += u" + ";
@@ -125,23 +124,49 @@ bool appendBinding(std::u16string& text, const Binding& binding,
 
 std::optional<std::u16string> presentEditorPrompt(
     const EditorPromptRequest& request, const InputCapabilities& capabilities) {
+    return EditorPromptHistory{}.present(request, capabilities);
+}
+
+std::optional<std::u16string> EditorPromptHistory::present(
+    const EditorPromptRequest& request, const InputCapabilities& capabilities) {
     if (request.control != 11) return std::nullopt;
     const auto decoration = parseOriginalPrompt(request.originalPrompt);
     if (!decoration) return std::nullopt;
 
     const auto resolution = resolveAssignment(request.context, request.fields, capabilities);
+    const auto row = std::make_pair(request.context.group, request.context.row);
+    if (resolution.status == ResolutionStatus::Unassigned) {
+        if (request.context.profile == 1) rows.erase(row);
+        // Keep a nonzero text length even when clearing a recycled control.
+        return u" ";
+    }
     if (resolution.status != ResolutionStatus::Resolved) return std::nullopt;
 
-    std::u16string text;
+    std::u16string keyboard, mouse;
     if (resolution.keyboard &&
-        !appendBinding(text, *resolution.keyboard, keyboardLabel(resolution.keyboard->primary))) {
+        !appendBinding(keyboard, *resolution.keyboard, keyboardLabel(resolution.keyboard->primary))) {
         return std::nullopt;
     }
     if (resolution.mouse &&
-        !appendBinding(text, *resolution.mouse, mouseLabel(resolution.mouse->primary))) {
+        !appendBinding(mouse, *resolution.mouse, mouseLabel(resolution.mouse->primary))) {
         return std::nullopt;
     }
-    if (text.empty()) return std::nullopt;
+    bool useMouse = keyboard.empty();
+    if (request.context.profile == 1) {
+        const auto& current = request.fields;
+        auto& previous = rows[row];
+        if (resolution.keyboard && resolution.mouse) {
+            const auto& old = previous.fields;
+            const bool keyChanged = current.keyboardPrimary[1] != old.keyboardPrimary[1] ||
+                current.keyboardRequired[1] != old.keyboardRequired[1];
+            const bool mouseChanged = current.mouseSelector != old.mouseSelector ||
+                current.mouseRequired != old.mouseRequired;
+            // No ordering evidence on first sight or after a simultaneous reset.
+            useMouse = keyChanged == mouseChanged ? previous.mouse : mouseChanged;
+        }
+        previous = {current, useMouse};
+    }
+    auto text = useMouse ? std::move(mouse) : std::move(keyboard);
     if (decoration->continuation) text.insert(0, u"+ ");
     if (!decoration->qualifier.empty()) {
         text += u' ';

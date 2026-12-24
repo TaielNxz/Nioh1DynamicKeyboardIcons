@@ -3,6 +3,7 @@
 #include "assignment/AssignmentResolver.h"
 
 #include <array>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -16,10 +17,23 @@ struct EditorPromptRequest {
     AssignmentFields fields;
 };
 
-// An empty result keeps the original text for an unrecognized or unassigned row.
+// nullopt preserves the original. A space clears a recognized unassigned row.
 std::optional<std::u16string> presentEditorPrompt(
     const EditorPromptRequest& request,
     const InputCapabilities& capabilities = {});
+
+// One instance per editor session. Only the mixed profile has alternatives.
+class EditorPromptHistory {
+public:
+    std::optional<std::u16string> present(
+        const EditorPromptRequest& request, const InputCapabilities& capabilities = {});
+private:
+    struct Entry {
+        AssignmentFields fields;
+        bool mouse = false;
+    };
+    std::map<std::pair<std::uint32_t, std::uint32_t>, Entry> rows;
+};
 
 inline AssignmentFields decodeEditorAssignment(
     const std::array<std::uint32_t, 6>& record) noexcept {

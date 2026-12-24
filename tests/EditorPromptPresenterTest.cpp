@@ -34,7 +34,7 @@ void testCapturedBindingAndReassignment() {
     request.fields.mouseSelector = NoMouse;
     expectText(request, u"Space");
     request.fields = {};
-    require(!presentEditorPrompt(request), "Unassigned action must keep the original");
+    expectText(request, u" ");
 }
 
 void testActionKeyWithLiveSnapshots() {
@@ -44,7 +44,7 @@ void testActionKeyWithLiveSnapshots() {
 
     // The live editor added J while leaving the mouse slot intact.
     request.assignmentRecord[1] = 0x24;
-    require(presentEditorActionPrompt(request) == u"J / LMB", "Incorrect reassigned Weak Attack prompt");
+    require(presentEditorActionPrompt(request) == u"J", "Incorrect reassigned Weak Attack prompt");
 
     request.actionKey = 0x4418DD7;
     request.assignmentRecord = {0x24, NoKey, NoKey, NoKey, NoKey, 6};
@@ -61,11 +61,45 @@ void testIndependentAlternatives() {
     request.fields.keyboardRequired[1] = 0x1D;
     request.fields.mouseSelector = 6;
     request.fields.mouseRequired = 0x2A;
-    expectText(request, u"Left Ctrl + J / Left Shift + MMB");
+    expectText(request, u"Left Ctrl + J");
     request.fields.mouseSelector = NoMouse;
     expectText(request, u"Left Ctrl + J");
     request.fields.keyboardRequired[1] = NoKey;
     expectText(request, u"J");
+}
+
+void testLastAssignment() {
+    EditorPromptHistory history;
+    auto request = attackPrompt();
+    const auto check = [&](std::u16string_view expected) {
+        require(history.present(request) == expected, "Incorrect last assignment");
+    };
+    check(u"LMB");
+    request.fields.keyboardPrimary[1] = 0x24;
+    check(u"J");
+    request.fields.mouseSelector = 5;
+    check(u"RMB");
+    request.context.row = 1;
+    check(u"J");
+    request.context.row = 0;
+    request.context.profile = 0;
+    check(u"J");
+    request.context.profile = 1;
+    check(u"RMB");
+    request.fields.keyboardRequired[1] = 0x1D;
+    check(u"Left Ctrl + J");
+    request.fields.mouseRequired = 0x2A;
+    check(u"Left Shift + RMB");
+    request.fields.mouseSelector = NoMouse;
+    check(u"Left Ctrl + J");
+    request.fields = {};
+    check(u" ");
+    request.fields.mouseSelector = 5;
+    check(u"RMB");
+    request.fields.keyboardPrimary[1] = 0x24;
+    check(u"J");
+    request.fields.keyboardPrimary[1] = NoKey;
+    check(u"RMB");
 }
 
 void testContextGuards() {
@@ -160,12 +194,12 @@ void testOptionalExtensions() {
     capabilities.additionalKeyboardCodes.set(0x29);
     require(!presentEditorPrompt(request, capabilities), "An unsupported alternative must keep the original");
     capabilities.additionalMouseButtons.set(0);
-    expectText(request, u"Grave / Mouse X1", capabilities);
+    expectText(request, u"Grave", capabilities);
 
     request.fields.mouseSelector = 10;
     require(!presentEditorPrompt(request, capabilities), "Mouse X2 must require its own capability");
     capabilities.additionalMouseButtons.set(1);
-    expectText(request, u"Grave / Mouse X2", capabilities);
+    expectText(request, u"Grave", capabilities);
 
     request.fields.keyboardPrimary[1] = 0x80;
     capabilities.additionalKeyboardCodes.set(0x80);
@@ -176,9 +210,10 @@ void testOptionalExtensions() {
 
 int main() {
     try {
-        testCapturedBindingAndReassignment();
         testActionKeyWithLiveSnapshots();
+        testCapturedBindingAndReassignment();
         testIndependentAlternatives();
+        testLastAssignment();
         testContextGuards();
         testAdditionalActions();
         testVanillaInputLabels();
