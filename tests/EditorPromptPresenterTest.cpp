@@ -37,6 +37,24 @@ void testCapturedBindingAndReassignment() {
     require(!presentEditorPrompt(request), "Unassigned action must keep the original");
 }
 
+void testActionKeyWithLiveSnapshots() {
+    EditorActionPromptRequest request{0x46CC4F8, 1, 11, u"^00~SQUARE~",
+        {0x24, NoKey, NoKey, NoKey, NoKey, 4}};
+    require(presentEditorActionPrompt(request) == u"LMB", "Incorrect initial Weak Attack prompt");
+
+    // The live editor added J while leaving the mouse slot intact.
+    request.assignmentRecord[1] = 0x24;
+    require(presentEditorActionPrompt(request) == u"J / LMB", "Incorrect reassigned Weak Attack prompt");
+
+    request.actionKey = 0x4418DD7;
+    request.assignmentRecord = {0x24, NoKey, NoKey, NoKey, NoKey, 6};
+    require(!presentEditorActionPrompt(request), "Medium Stance must retain its original prompt");
+
+    request.actionKey = 0x46CC4F8;
+    request.control = 10;
+    require(!presentEditorActionPrompt(request), "Keep the Weak Attack action name unchanged");
+}
+
 void testIndependentAlternatives() {
     auto request = attackPrompt();
     request.fields.keyboardPrimary[1] = 0x24;
@@ -132,6 +150,7 @@ void testOptionalExtensions() {
 int main() {
     try {
         testCapturedBindingAndReassignment();
+        testActionKeyWithLiveSnapshots();
         testIndependentAlternatives();
         testContextGuards();
         testVanillaInputLabels();

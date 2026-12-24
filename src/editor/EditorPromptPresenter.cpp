@@ -106,4 +106,18 @@ std::optional<std::u16string> presentEditorPrompt(
     return text;
 }
 
+std::optional<std::u16string> presentEditorActionPrompt(
+    const EditorActionPromptRequest& request, const InputCapabilities& capabilities) {
+    constexpr std::uint32_t weakAttackActionKey = 0x46CC4F8;
+    if (request.actionKey != weakAttackActionKey) return std::nullopt;
+
+    const auto& [keyboard0, keyboard1, keyboardModifier0, keyboardModifier1,
+                 mouseModifier, mouse] = request.assignmentRecord;
+    return presentEditorPrompt(
+        {{Screen::AssignmentEditor, 0, 0, request.profile},
+         request.control, request.originalPrompt,
+         {{keyboard0, keyboard1}, {keyboardModifier0, keyboardModifier1}, mouseModifier, mouse}},
+        capabilities);
+}
+
 }

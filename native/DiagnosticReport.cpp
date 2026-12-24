@@ -19,9 +19,9 @@ std::string reportLabel(const std::optional<std::u16string>& text) {
 }
 
 bool checkFixture(std::ostream& output, const char* name,
-                  const EditorPromptRequest& request,
+                  const EditorActionPromptRequest& request,
                   std::optional<std::u16string_view> expected) {
-    const auto actual = presentEditorPrompt(request);
+    const auto actual = presentEditorActionPrompt(request);
     const bool passed = expected ? actual && *actual == *expected : !actual;
     output << name << ": " << reportLabel(actual)
            << (passed ? " [PASS]\n" : " [FAIL]\n");
@@ -33,19 +33,17 @@ bool checkFixture(std::ostream& output, const char* name,
 bool writeDiagnosticFixtures(std::ostream& output) {
     output << "Fixture data only; live editor state is not observed.\n";
 
-    EditorPromptRequest request{{Screen::AssignmentEditor, 0, 0, 0}, 11,
-        u"^00~SQUARE~", {{0x24, NoKey}, {NoKey, NoKey}, NoKey, 4}};
+    EditorActionPromptRequest request{0x46CC4F8, 0, 11,
+        u"^00~SQUARE~", {0x24, NoKey, NoKey, NoKey, NoKey, 4}};
     bool passed = checkFixture(output, "captured keyboard profile", request, u"J");
 
-    request.context.profile = 1;
+    request.profile = 1;
     passed &= checkFixture(output, "captured keyboard/mouse profile", request, u"LMB");
 
-    request.fields.keyboardPrimary[1] = 0x39;
-    request.fields.mouseSelector = NoMouse;
+    request.assignmentRecord = {0x24, 0x39, NoKey, NoKey, NoKey, NoMouse};
     passed &= checkFixture(output, "reassigned attack", request, u"Space");
 
-    request.context.group = 2;
-    request.context.row = 2;
+    request.actionKey = 0x4418DD7;
     passed &= checkFixture(output, "another SQUARE action", request, std::nullopt);
 
     output << "Fixture result: " << (passed ? "PASS\n" : "FAIL\n");
