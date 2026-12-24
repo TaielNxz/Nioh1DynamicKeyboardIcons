@@ -19,6 +19,7 @@ endif()
 
 include(CTest)
 option(NIOH_BUILD_DIAGNOSTIC "Build the local diagnostic module" OFF)
+option(NIOH_BUILD_EDITOR_INTEGRATION "Build the experimental live editor module" OFF)
 
 if(BUILD_TESTING OR NIOH_BUILD_DIAGNOSTIC)
     add_library(DynamicInputIconsDiagnosticReport STATIC native/DiagnosticReport.cpp)
@@ -33,12 +34,48 @@ if(NIOH_BUILD_DIAGNOSTIC)
     if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
         message(FATAL_ERROR "The diagnostic module requires x64 MSVC")
     endif()
-    add_library(Nioh1DynamicInputIconsDiagnostic MODULE native/DiagnosticModule.cpp)
+    add_library(Nioh1DynamicInputIconsDiagnostic MODULE native/DiagnosticModule.cpp native/HostIdentity.cpp)
     target_link_libraries(Nioh1DynamicInputIconsDiagnostic PRIVATE DynamicInputIconsDiagnosticReport crypt32)
     target_compile_options(Nioh1DynamicInputIconsDiagnostic PRIVATE /W4 /permissive- /utf-8)
 endif()
 
+if(NIOH_BUILD_EDITOR_INTEGRATION)
+    if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR "The editor module requires x64 MSVC")
+    endif()
+    set(NIOH_MINHOOK_SOURCE_DIR "" CACHE PATH "Local MinHook v1.3.4 source directory")
+    if(NOT EXISTS "${NIOH_MINHOOK_SOURCE_DIR}/include/MinHook.h")
+        message(FATAL_ERROR "Set NIOH_MINHOOK_SOURCE_DIR to a local MinHook v1.3.4 checkout")
+    endif()
+    enable_language(ASM_MASM)
+    add_subdirectory("${NIOH_MINHOOK_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/minhook" EXCLUDE_FROM_ALL)
+    get_target_property(minhook_type minhook TYPE)
+    if(NOT minhook_type STREQUAL "STATIC_LIBRARY")
+        message(FATAL_ERROR "The editor module requires a static MinHook build (BUILD_SHARED_LIBS=OFF)")
+    endif()
+    add_library(Nioh1DynamicInputIconsEditor MODULE
+        native/EditorIntegration.cpp native/EditorDeliveryRelay.asm native/HostIdentity.cpp)
+    target_link_libraries(Nioh1DynamicInputIconsEditor PRIVATE DynamicInputIconsCore minhook crypt32)
+    target_compile_options(Nioh1DynamicInputIconsEditor PRIVATE
+        $<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8>)
+    add_custom_command(TARGET Nioh1DynamicInputIconsEditor POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NIOH_MINHOOK_SOURCE_DIR}/LICENSE.txt"
+            "$<TARGET_FILE_DIR:Nioh1DynamicInputIconsEditor>/MinHook-LICENSE.txt")
+endif()
+
 if(BUILD_TESTING)
+    if(NIOH_BUILD_EDITOR_INTEGRATION)
+        add_executable(EditorDeliveryRelayTest tests/EditorDeliveryRelayTest.cpp
+            tests/EditorDeliveryRelayCaller.asm native/EditorDeliveryRelay.asm)
+        target_compile_features(EditorDeliveryRelayTest PRIVATE cxx_std_17)
+        add_test(NAME EditorDeliveryRelayTest COMMAND EditorDeliveryRelayTest)
+    endif()
+
+    add_executable(EditorDeliveryTest tests/EditorDeliveryTest.cpp)
+    target_include_directories(EditorDeliveryTest PRIVATE native)
+    target_link_libraries(EditorDeliveryTest PRIVATE DynamicInputIconsCore)
+    add_test(NAME EditorDeliveryTest COMMAND EditorDeliveryTest)
+
     add_test(NAME IconConfiguratorTest
         COMMAND ${CMAKE_COMMAND}
             "-DCONFIGURATOR=$<TARGET_FILE:Nioh1IconConfigurator>"

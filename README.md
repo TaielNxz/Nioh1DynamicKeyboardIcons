@@ -67,4 +67,10 @@ ctest --test-dir build-diagnostic -C Release --output-on-failure
 
 With the existing Nioh Native Mod Loader, use a separate `mods/Nioh1DynamicInputIcons/` directory containing the built `Nioh1DynamicInputIconsDiagnostic.dll`. Launch the game manually and check `Nioh1DynamicInputIconsDiagnostic.log` in that directory. A supported host produces `Host identity: Nioh 1.24.8.0 verified` followed by the fixture status and `Diagnostic finished`. An unsupported host reports its status and skips the fixtures.
 
+## Experimental live editor module
+
+Build with x64 MSVC and set `NIOH_BUILD_EDITOR_INTEGRATION=ON`, `NIOH_MINHOOK_SOURCE_DIR` to a local MinHook v1.3.4 checkout, and `BUILD_SHARED_LIBS=OFF`. The `Nioh1DynamicInputIconsEditor.dll` build uses the native mod loader and links MinHook statically. Place the DLL and `MinHook-LICENSE.txt` in a separate folder under the loader's `mods/` directory.
+
+The module checks the Nioh 1.24.8.0 executable hash and the loaded editor code before activating. It substitutes text such as `J / LMB` on the Weak Attack symbol control when Nioh delivers that control. Other actions and unsupported assignments keep the game's prompt. The editor log reports whether the hook activated. Reassigning a key with the page still open requires an in-game check to determine whether Nioh delivers the control again. To uninstall, close Nioh and move the experimental module's folder outside `mods/`.
+
 To remove the diagnostic, close Nioh and remove the diagnostic DLL and its log from that dedicated directory.
