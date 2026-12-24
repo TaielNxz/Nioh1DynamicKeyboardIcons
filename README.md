@@ -71,9 +71,13 @@ With the existing Nioh Native Mod Loader, use a separate `mods/Nioh1DynamicInput
 
 Build with x64 MSVC and set `NIOH_BUILD_EDITOR_INTEGRATION=ON`, `NIOH_MINHOOK_SOURCE_DIR` to a local MinHook v1.3.4 checkout, and `BUILD_SHARED_LIBS=OFF`. The `Nioh1DynamicInputIconsEditor.dll` build uses the native mod loader and links MinHook statically. Place the DLL and `MinHook-LICENSE.txt` in a separate folder under the loader's `mods/` directory.
 
-The module checks the Nioh 1.24.8.0 executable hash and the loaded editor code before activating. It looks up one of 120 actions in five groups and displays a single binding for the active profile. Empty assignments leave the icon column blank. Headings and unsupported prompts retain the original text. Conditional wording, required modifiers and continuation markers remain visible on assigned rows.
+The module checks the Nioh 1.24.8.0 executable hash and the loaded editor code before activating. It looks up one of 120 actions in five groups and displays a single binding for the active profile. Headings and unsupported prompts retain the original text. Conditional wording, required modifiers and continuation markers remain visible on assigned rows.
 
-In the mixed profile, the last binding observed to change for that action wins. Clearing one binding shows the remaining one. The editor record has no timestamp. When both bindings are present on first display, keyboard wins. Unchanged redraws and simultaneous changes retain the previous choice. Selecting the same value again is indistinguishable from a redraw. History resets when Nioh exits.
+In the mixed profile, the last binding observed to change for that action wins. Clearing one binding shows the remaining one. The editor record has no timestamp. When both bindings are present without history, keyboard wins. Unchanged redraws and simultaneous changes retain the previous choice. Selecting the same value again is indistinguishable from a redraw.
+
+The mod saves mixed preferences in `EditorIconHistory.txt` beside the editor DLL. It compares these snapshots with current bindings on restart. The file is local to this installation. If saving fails, the log reports the failure and preferences continue in memory. Close Nioh and move the file aside to reset preferences. Game assignments are never modified.
+
+An empty numbered variant displays the first assigned member of its family in catalog order, including when only the second variant has a binding. Each assigned row keeps its own label. Entirely empty families stay blank. Separate sections and unrelated actions sharing a controller symbol remain independent.
 
 The modifier list is separate from the action tables. The editor log reports whether the hook activated. To uninstall, close Nioh and move the experimental module's folder outside `mods/`.
 

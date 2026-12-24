@@ -3,6 +3,8 @@
 #include "assignment/AssignmentResolver.h"
 
 #include <array>
+#include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -25,6 +27,11 @@ std::optional<std::u16string> presentEditorPrompt(
 // One instance per editor session. Only the mixed profile has alternatives.
 class EditorPromptHistory {
 public:
+    using ReadRow = std::function<std::optional<AssignmentFields>(std::uint32_t)>;
+    std::optional<std::u16string> presentRow(const EditorPromptRequest& request,
+                                             const ReadRow& read);
+    void load(const std::filesystem::path& file);
+    bool save(const std::filesystem::path& file);
     std::optional<std::u16string> present(
         const EditorPromptRequest& request, const InputCapabilities& capabilities = {});
 private:
@@ -33,6 +40,7 @@ private:
         bool mouse = false;
     };
     std::map<std::pair<std::uint32_t, std::uint32_t>, Entry> rows;
+    bool dirty = false;
 };
 
 inline AssignmentFields decodeEditorAssignment(

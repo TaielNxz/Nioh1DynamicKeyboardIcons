@@ -1,11 +1,31 @@
 #include "EditorPromptPresenter.h"
 
 #include <algorithm>
+#include <fstream>
 #include <iterator>
 
 namespace nioh::icons {
 
 namespace {
+
+// Numbered variants in acciones.csv. Rows are local to their editor section.
+// A new heading can repeat a name without sharing its assignments.
+struct Family {
+    std::uint32_t group;
+    std::array<int, 4> members;
+    constexpr Family(std::uint32_t g, int a, int b, int c = -1, int d = -1)
+        : group(g), members{a, b, c, d} {}
+};
+constexpr Family families[] = {
+    {0,3,4}, {0,5,6}, {0,16,17},
+    {1,3,5}, {1,4,6}, {1,8,9},
+    {2,1,12}, {2,2,13}, {2,3,4,5,14}, {2,6,15}, {2,7,8,16},
+    {2,9,10,17}, {2,11,18},
+    {3,0,1,2}, {3,3,4,5}, {3,8,12}, {3,9,13}, {3,10,14}, {3,11,15},
+    {3,29,30}, {3,31,32},
+    {4,0,4}, {4,1,5}, {4,2,6}, {4,3,7}, {4,8,9,10}, {4,12,13,14},
+    {4,16,17,18}, {4,20,21,22}, {4,24,25,26}, {4,28,29,30}
+};
 
 struct KeyLabel {
     std::uint32_t code;
@@ -127,6 +147,76 @@ std::optional<std::u16string> presentEditorPrompt(
     return EditorPromptHistory{}.present(request, capabilities);
 }
 
+std::optional<std::u16string> EditorPromptHistory::presentRow(
+    const EditorPromptRequest& request, const ReadRow& read) {
+    const auto local = present(request);
+    if (local != u" ") return local;
+    const auto& context = request.context;
+    for (const auto& family : families) {
+        const auto& members = family.members;
+        if (family.group != context.group ||
+            std::find(members.begin(), members.end(), static_cast<int>(context.row)) == members.end())
+            continue;
+        for (int member : members) {
+            if (member < 0 || static_cast<unsigned>(member) == context.row) continue;
+            auto sibling = request;
+            sibling.context.row = static_cast<std::uint32_t>(member);
+            const auto fields = read(sibling.context.row);
+            if (!fields) continue;
+            sibling.fields = *fields;
+            const auto label = present(sibling);
+            if (label && *label != u" ") return label;
+        }
+        break;
+    }
+    return local;
+}
+
+// Only mixed rows need a preference. Stored values are comparison baselines,
+// never the source of displayed labels or writes to the game's settings.
+void EditorPromptHistory::load(const std::filesystem::path& file) {
+    std::ifstream input(file, std::ios::binary);
+    std::string header;
+    if (!(input >> header) || header != "NiohIcons-v1") return;
+    decltype(rows) loaded;
+    while (input >> std::ws && !input.eof()) {
+        std::uint32_t group{}, row{};
+        Entry entry{};
+        auto& fields = entry.fields;
+        if (!(input >> group >> row >> fields.keyboardPrimary[1] >> fields.keyboardRequired[1]
+                    >> fields.mouseSelector >> fields.mouseRequired >> entry.mouse)) return;
+        const auto resolved = resolveAssignment({Screen::AssignmentEditor, group, row, 1}, fields);
+        if (!resolved.keyboard || !resolved.mouse ||
+            !loaded.emplace(std::make_pair(group, row), entry).second) return;
+    }
+    if (!input.eof() || input.bad()) return;
+    rows.swap(loaded);
+    dirty = false;
+}
+
+bool EditorPromptHistory::save(const std::filesystem::path& file) {
+    if (!dirty) return true;
+    auto temp = file;
+    temp += ".tmp";
+    std::ofstream output(temp, std::ios::binary | std::ios::trunc);
+    if (!output) return false;
+    output << "NiohIcons-v1\n";
+    for (const auto& [row, entry] : rows) {
+        const auto& f = entry.fields;
+        if (f.keyboardPrimary[1] == NoKey || f.mouseSelector == NoMouse) continue;
+        output << row.first << ' ' << row.second << ' ' << f.keyboardPrimary[1] << ' '
+               << f.keyboardRequired[1] << ' ' << f.mouseSelector << ' ' << f.mouseRequired
+               << ' ' << entry.mouse << '\n';
+    }
+    output.close();
+    if (!output) return false;
+    std::error_code error;
+    std::filesystem::rename(temp, file, error);
+    if (error) return false;
+    dirty = false;
+    return true;
+}
+
 std::optional<std::u16string> EditorPromptHistory::present(
     const EditorPromptRequest& request, const InputCapabilities& capabilities) {
     if (request.control != 11) return std::nullopt;
@@ -136,7 +226,7 @@ std::optional<std::u16string> EditorPromptHistory::present(
     const auto resolution = resolveAssignment(request.context, request.fields, capabilities);
     const auto row = std::make_pair(request.context.group, request.context.row);
     if (resolution.status == ResolutionStatus::Unassigned) {
-        if (request.context.profile == 1) rows.erase(row);
+        if (request.context.profile == 1 && rows.erase(row)) dirty = true;
         // Keep a nonzero text length even when clearing a recycled control.
         return u" ";
     }
@@ -155,6 +245,8 @@ std::optional<std::u16string> EditorPromptHistory::present(
     if (request.context.profile == 1) {
         const auto& current = request.fields;
         auto& previous = rows[row];
+        const bool wasMixed = previous.fields.keyboardPrimary[1] != NoKey &&
+                              previous.fields.mouseSelector != NoMouse;
         if (resolution.keyboard && resolution.mouse) {
             const auto& old = previous.fields;
             const bool keyChanged = current.keyboardPrimary[1] != old.keyboardPrimary[1] ||
@@ -163,6 +255,9 @@ std::optional<std::u16string> EditorPromptHistory::present(
                 current.mouseRequired != old.mouseRequired;
             // No ordering evidence on first sight or after a simultaneous reset.
             useMouse = keyChanged == mouseChanged ? previous.mouse : mouseChanged;
+            if (keyChanged || mouseChanged) dirty = true;
+        } else if (wasMixed) {
+            dirty = true;
         }
         previous = {current, useMouse};
     }

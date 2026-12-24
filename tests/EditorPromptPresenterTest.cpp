@@ -1,5 +1,8 @@
 #include "editor/EditorPromptPresenter.h"
 
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -100,6 +103,56 @@ void testLastAssignment() {
     check(u"J");
     request.fields.keyboardPrimary[1] = NoKey;
     check(u"RMB");
+}
+
+void testPersistentVariants() {
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("nioh-icons-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    require(std::filesystem::create_directory(directory), "Could not isolate history test");
+    const auto file = directory / "EditorIconHistory.txt";
+    auto request = attackPrompt();
+    request.context.row = 3;
+    request.originalPrompt = u"^00~CROSS~";
+    request.fields.keyboardPrimary[1] = 0x24;
+    {
+        EditorPromptHistory history;
+        history.load(file);
+        require(history.present(request) == u"J", "Initial keyboard choice");
+        request.fields.mouseSelector = 5;
+        require(history.present(request) == u"RMB", "Mouse reassignment");
+        require(!history.save(directory / "missing" / "history"), "Missing directory");
+        require(history.present(request) == u"RMB", "Keep preference after write failure");
+        require(history.save(file), "Save mixed preference");
+    }
+    EditorPromptHistory restored;
+    restored.load(file);
+    require(restored.present(request) == u"RMB", "Restart must retain the mouse choice");
+    auto second = request;
+    second.context.row = 4;
+    second.fields = {};
+    auto read = [&](std::uint32_t row) -> std::optional<AssignmentFields> {
+        if (row == 3) return request.fields;
+        if (row == 4) return second.fields;
+        throw std::runtime_error("Unexpected sibling");
+    };
+    require(restored.presentRow(second, read) == u"RMB", "Empty Dodge (2) mirrors Dodge");
+    second.fields.keyboardPrimary[1] = 0x39;
+    require(restored.presentRow(second, read) == u"Space", "Local assignment takes priority");
+    request.fields = {};
+    require(restored.presentRow(request, read) == u"Space", "Reverse fallback");
+    second.fields = {};
+    require(restored.presentRow(request, read) == u" ", "Empty family stays blank");
+    require(restored.save(file), "Save cleared preference");
+    EditorPromptHistory cleared;
+    cleared.load(file);
+    request.fields = {{NoKey, 0x24}, {NoKey, NoKey}, NoKey, 5};
+    require(cleared.present(request) == u"J", "Removed preference must not return");
+    std::ofstream(file) << "NiohIcons-v1\n0 3 36 255 5 255 1\n0 4";
+    EditorPromptHistory invalid;
+    invalid.load(file);
+    require(invalid.present(request) == u"J", "Ignore incomplete file");
+    std::filesystem::remove(file);
+    std::filesystem::remove(directory);
 }
 
 void testContextGuards() {
@@ -214,6 +267,7 @@ int main() {
         testCapturedBindingAndReassignment();
         testIndependentAlternatives();
         testLastAssignment();
+        testPersistentVariants();
         testContextGuards();
         testAdditionalActions();
         testVanillaInputLabels();

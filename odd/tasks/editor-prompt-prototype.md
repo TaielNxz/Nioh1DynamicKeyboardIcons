@@ -13,6 +13,9 @@ Branch: development | Delivery: local work-unit commits | Tests: CMake/CTest (C+
 - S7. "que las entradas que **no tienen teclas asignadas** no tengan iconos, que se muestre vacio, un cartel o un icono vacio." Verify a blank replacement.
 - S8. "que no se muestre J\RBM sino que se muestre un unico Icono, que sea el ultimo que se asigno." Verify changes in both directions and removal. Assume keyboard first without observed history.
 
+- S9. Ahora quisiera que se guarde la última asignación de cada acción para que al cerrar y volver a abrir el juego se siga mostrando el icono correcto. Verify restart with mixed bindings.
+- S10. Adicionalmente quisiera que si hay teclas asignadas, por ejemplo en Equivar y pero ninguna en Esquivar (2) se muestren Iconos en ambas entradas, sin importar que la entrada 2 no tenga tecla asignada, ya que ambas entradas son la misma accion. Verify isolated numbered families and local precedence. S7 applies when the family is empty.
+
 ## Tasks
 - [x] T1 (S1–S2, inline) Implemented and tested the single-row editor text presenter against captured and reassigned input snapshots. RED and GREEN observed. Commit 677e360.
 - [x] T2 (S4, inline) Built, tested and installed the local diagnostic module in an isolated mod directory. Risk: item 5 (local game deployment); independently verified. Commit 6a22db2.
@@ -20,7 +23,9 @@ Branch: development | Delivery: local work-unit commits | Tests: CMake/CTest (C+
 - [x] T4 (S1–S3, S5, inline) Built and independently verified the opt-in native delivery adapter. The user confirmed the Weak Attack prompt changed in game, and the current game log confirms activation. Commit 7b193b2. Risk items 4 and 5 (runtime interception and local game deployment).
 - [x] T5 (S6, inline) The five action groups are implemented, independently verified, and installed from d5f5c43. User confirmed in Nioh. Risk item 5 (replacement of the installed prototype).
 
-- [ ] T6 (S7-S8, inline, one presenter behavior) CTest and local DLL test. Risk item 5 for installation.
+- [x] T6 (S7-S8, inline, one presenter behavior) CTest and local DLL test. Risk item 5 for installation.
+
+- [ ] T7 (S9-S10, inline) Persist display choice and resolve empty variants in the same presentation path. Risk items 4/5. CTest and restart probe.
 
 ## Log
 - L1 (user request): "Perfecto, continua con la segunda etapa."
@@ -56,3 +61,7 @@ Branch: development | Delivery: local work-unit commits | Tests: CMake/CTest (C+
 - L19: Candidate d5f5c43 was assessed medium and under budget. Installed DLL hash 8675912D1EFA4DCA1494610BFCBA56EEB411130846BC0802F2C7743E4A9BE43C verified after the atomic replacement of the existing test DLL. Kept the original DLL in build-configurator/editor-d5f5c43-rollback. Pending live check across action categories and reassignment.
 - L20: "Funciona perfecto, ahora quisiera 2 cambios..." User confirmed T5. "actualmente se muestra el **icono original.**" "si lo ultimo asignado fue J , entonces se muestra el icono J, de lo contrario el icono RBM. actualmente se muestra un **icono doble.**" See S7-S8. Single local unit estimated under 200 lines, ask-on-risk. Observe active bindings within the process only.
 - L21: T6 initial tests failed on native fallback and combined alternatives. Focused test and 9/9 CTest passed. Independent checks passed 281 assertions and 11 baseline comparisons. Risks 4 (serialized history) and 5 (local DLL replacement). Visual acceptance pending.
+- L22: Installed 6f3c971 (medium, under_budget), verified C3CF388D and rollback 8675912D in build-configurator/editor-6f3c971-rollback. Pending user confirmation of blank display and assignment changes.
+- L23: Funciona perfecto. Ahora quisiera que se guarde la última asignación de cada acción para que al cerrar y volver a abrir el juego se siga mostrando el icono correcto. Adicionalmente quisiera que si hay teclas asignadas, por ejemplo en Equivar y pero ninguna en Esquivar (2) se muestren Iconos en ambas entradas, sin importar que la entrada 2 no tenga tecla asignada, ya que ambas entradas son la misma accion.
+- L24: T6 confirmed. Estimate 230 lines. Keep one unit because both changes share row history and native delivery. Assume own binding first, then first assigned sibling in catalog order.
+- L25: New test first failed to compile without the history and variant APIs. Focused and complete tests passed (9/9). Independent probe passed 12,727 assertions across 31 families and restart scenarios, 12 baseline cases unchanged. Ready for installation.

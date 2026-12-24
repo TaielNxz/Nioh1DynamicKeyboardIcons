@@ -20,6 +20,9 @@ using nioh::icons::host::supportedHost;
 using DeliverText = std::uint8_t (*)(void*, std::uint32_t, const char16_t*, std::int32_t);
 std::atomic<DeliverText> original{};
 std::uintptr_t image{};
+nioh::icons::EditorPromptHistory history;
+std::filesystem::path historyFile;
+std::mutex historyMutex;
 
 bool readGameBytes(std::uintptr_t address, void* value, SIZE_T size) noexcept {
     SIZE_T bytesRead = 0;
@@ -69,12 +72,22 @@ std::optional<std::u16string> resolveReplacement(const EditorDelivery& delivery,
         !readGame(settings + delivery.assignmentOffset, assignment)) {
         return std::nullopt;
     }
-    static nioh::icons::EditorPromptHistory history;
-    static std::mutex historyMutex;
     const std::lock_guard lock(historyMutex);
-    return history.present(
+    auto replacement = history.presentRow(
         {{nioh::icons::Screen::AssignmentEditor, delivery.group, delivery.row, profile},
-         control, prompt, nioh::icons::decodeEditorAssignment(assignment)});
+         control, prompt, nioh::icons::decodeEditorAssignment(assignment)},
+        [&](std::uint32_t row) -> std::optional<nioh::icons::AssignmentFields> {
+            const auto base = settings + delivery.assignmentOffset - delivery.row * sizeof(assignment);
+            std::array<std::uint32_t, 6> sibling{};
+            if (!readGame(base + row * sizeof(sibling), sibling)) return std::nullopt;
+            return nioh::icons::decodeEditorAssignment(sibling);
+        });
+    if (!historyFile.empty() && !history.save(historyFile)) {
+        std::ofstream log(historyFile.parent_path() / L"EditorIntegration.log", std::ios::app);
+        log << "Cannot save icon history. Using session preferences only.\n";
+        historyFile.clear();
+    }
+    return replacement;
 }
 
 bool matchesImageCode() noexcept {
@@ -138,6 +151,8 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
             log << "Unsupported executable. Editor integration inactive.\n";
             return 0;
         }
+        historyFile = path->parent_path() / L"EditorIconHistory.txt";
+        history.load(historyFile);
         if (!install(static_cast<HMODULE>(module), log)) return 1;
         log << "Editor integration active for the five action groups.\n";
         return 0;
