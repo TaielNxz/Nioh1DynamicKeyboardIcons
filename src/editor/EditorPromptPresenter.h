@@ -27,6 +27,7 @@ std::optional<std::u16string> presentEditorPrompt(
 // One instance per editor session. Only the mixed profile has alternatives.
 class EditorPromptHistory {
 public:
+    void enableIcons() noexcept { icons = true; }
     using ReadRow = std::function<std::optional<AssignmentFields>(std::uint32_t)>;
     std::optional<std::u16string> presentRow(const EditorPromptRequest& request,
                                              const ReadRow& read);
@@ -41,6 +42,7 @@ private:
     };
     std::map<std::pair<std::uint32_t, std::uint32_t>, Entry> rows;
     bool dirty = false;
+    bool icons = false;
 };
 
 inline AssignmentFields decodeEditorAssignment(

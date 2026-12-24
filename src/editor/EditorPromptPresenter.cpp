@@ -1,4 +1,5 @@
 #include "EditorPromptPresenter.h"
+#include "EditorAtlas.h"
 
 #include <algorithm>
 #include <fstream>
@@ -185,7 +186,8 @@ void EditorPromptHistory::load(const std::filesystem::path& file) {
         auto& fields = entry.fields;
         if (!(input >> group >> row >> fields.keyboardPrimary[1] >> fields.keyboardRequired[1]
                     >> fields.mouseSelector >> fields.mouseRequired >> entry.mouse)) return;
-        const auto resolved = resolveAssignment({Screen::AssignmentEditor, group, row, 1}, fields);
+        const auto resolved = resolveAssignment({Screen::AssignmentEditor, group, row, 1}, fields,
+                                                icons ? atlas::supported() : InputCapabilities{});
         if (!resolved.keyboard || !resolved.mouse ||
             !loaded.emplace(std::make_pair(group, row), entry).second) return;
     }
@@ -223,7 +225,8 @@ std::optional<std::u16string> EditorPromptHistory::present(
     const auto decoration = parseOriginalPrompt(request.originalPrompt);
     if (!decoration) return std::nullopt;
 
-    const auto resolution = resolveAssignment(request.context, request.fields, capabilities);
+    const auto resolution = resolveAssignment(request.context, request.fields,
+                                              icons ? atlas::supported() : capabilities);
     const auto row = std::make_pair(request.context.group, request.context.row);
     if (resolution.status == ResolutionStatus::Unassigned) {
         if (request.context.profile == 1 && rows.erase(row)) dirty = true;
@@ -233,15 +236,15 @@ std::optional<std::u16string> EditorPromptHistory::present(
     if (resolution.status != ResolutionStatus::Resolved) return std::nullopt;
 
     std::u16string keyboard, mouse;
-    if (resolution.keyboard &&
+    if (!icons && resolution.keyboard &&
         !appendBinding(keyboard, *resolution.keyboard, keyboardLabel(resolution.keyboard->primary))) {
         return std::nullopt;
     }
-    if (resolution.mouse &&
+    if (!icons && resolution.mouse &&
         !appendBinding(mouse, *resolution.mouse, mouseLabel(resolution.mouse->primary))) {
         return std::nullopt;
     }
-    bool useMouse = keyboard.empty();
+    bool useMouse = !resolution.keyboard;
     if (request.context.profile == 1) {
         const auto& current = request.fields;
         auto& previous = rows[row];
@@ -262,6 +265,12 @@ std::optional<std::u16string> EditorPromptHistory::present(
         previous = {current, useMouse};
     }
     auto text = useMouse ? std::move(mouse) : std::move(keyboard);
+    if (icons) {
+        const auto& binding = useMouse ? *resolution.mouse : *resolution.keyboard;
+        if (binding.requiredKeyboardKey)
+            text = atlas::symbol(*binding.requiredKeyboardKey, false) + u" + ";
+        text += atlas::symbol(binding.primary, useMouse);
+    }
     if (decoration->continuation) text.insert(0, u"+ ");
     if (!decoration->qualifier.empty()) {
         text += u' ';

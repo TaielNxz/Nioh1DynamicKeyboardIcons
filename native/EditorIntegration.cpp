@@ -1,4 +1,5 @@
 #include "EditorDelivery.h"
+#include "EditorGraphics.h"
 #include "HostIdentity.h"
 #include "editor/EditorPromptPresenter.h"
 
@@ -152,8 +153,17 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
             return 0;
         }
         historyFile = path->parent_path() / L"EditorIconHistory.txt";
-        history.load(historyFile);
-        if (!install(static_cast<HMODULE>(module), log)) return 1;
+        {
+            const std::lock_guard lock(historyMutex);
+            if (!install(static_cast<HMODULE>(module), log)) return 1;
+            if (nioh::icons::graphics::install(image)) {
+                history.enableIcons();
+                log << "Editor atlas handler active (155 tiles).\n";
+            } else {
+                log << "Editor atlas unavailable. Using text labels.\n";
+            }
+            history.load(historyFile);
+        }
         log << "Editor integration active for the five action groups.\n";
         return 0;
     } catch (...) {

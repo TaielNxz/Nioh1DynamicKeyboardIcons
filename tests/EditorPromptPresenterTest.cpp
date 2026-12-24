@@ -1,4 +1,5 @@
 #include "editor/EditorPromptPresenter.h"
+#include "editor/EditorAtlas.h"
 
 #include <chrono>
 #include <filesystem>
@@ -155,6 +156,44 @@ void testPersistentVariants() {
     std::filesystem::remove(directory);
 }
 
+void testAtlasBindings() {
+    for (unsigned i = 0; i < 155; ++i) {
+        const bool mouse = i >= atlas::keys.size();
+        const auto symbol = atlas::symbol(mouse ? i - 144 : atlas::keys[i], mouse);
+        require(symbol.size() == 11 && atlas::decode(symbol.substr(4, 6)) == static_cast<int>(i),
+                "Each assignment must encode its own tile");
+        const auto uv = atlas::quad(i);
+        require(uv[0] == 8 + 2 * (i % 16) && uv[1] == 8 + 2 * (i / 16) &&
+                uv[2] == uv[0] + 1 && uv[3] == uv[1] && uv[4] == uv[0] &&
+                uv[5] == uv[1] + 1 && uv[6] == uv[2] && uv[7] == uv[5], "Invalid tile UVs");
+    }
+    for (auto other : {u"SQUARE", u"DII15", u"DII155", u"DII0X1", u"DII0000"})
+        require(atlas::decode(other) < 0, "Invalid or ordinary markup must pass through");
+    EditorPromptHistory history;
+    history.enableIcons();
+    auto request = attackPrompt();
+    require(history.present(request) == u"^00~DII148~", "Left click atlas tile");
+    request.fields.keyboardPrimary[1] = 0x24;
+    require(history.present(request) == u"^00~DII034~", "Keyboard reassignment tile");
+    request.fields.mouseSelector = 9;
+    require(history.present(request) == u"^00~DII153~", "X1 reassignment tile");
+    request.fields.mouseSelector = 10;
+    request.fields.mouseRequired = 0x1D;
+    require(history.present(request) == u"^00~DII027~ + ^00~DII154~", "Modified X2");
+    request.fields = {};
+    require(history.present(request) == u" ", "Blank graphical row");
+    request.context.row = 4;
+    require(history.presentRow(request, [](std::uint32_t row) {
+        require(row == 3, "Dodge sibling");
+        return AssignmentFields{{NoKey, 0x3B}, {NoKey, NoKey}, NoKey, NoMouse};
+    }) == u"^00~DII085~", "Extended F1 sibling");
+    request.originalPrompt = u"+ ^00~CROSS~ (Lightly)";
+    request.fields.mouseSelector = 0;
+    require(history.present(request) == u"+ ^00~DII144~ (Lightly)", "Keep decorations");
+    request.fields.mouseSelector = 11;
+    require(!history.present(request), "Unsupported selector should fall back");
+}
+
 void testContextGuards() {
     const auto original = attackPrompt();
     auto request = original;
@@ -267,6 +306,7 @@ int main() {
         testCapturedBindingAndReassignment();
         testIndependentAlternatives();
         testLastAssignment();
+        testAtlasBindings();
         testPersistentVariants();
         testContextGuards();
         testAdditionalActions();

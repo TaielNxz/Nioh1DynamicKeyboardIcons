@@ -82,3 +82,11 @@ An empty numbered variant displays the first assigned member of its family in ca
 The modifier list is separate from the action tables. The editor log reports whether the hook activated. To uninstall, close Nioh and move the experimental module's folder outside `mods/`.
 
 To remove the diagnostic, close Nioh and remove the diagnostic DLL and its log from that dedicated directory.
+
+## Experimental graphical editor
+
+The local 1.24.08 graphics test pairs the editor DLL with the existing 3DMigoto position preview. Keep its two original pixel shader wrappers and replace the custom includes and buttons.ini with native/graphics contents. Put assets/icons/atlas48.dds beside them in DynamicInputIconsPreview. This replaces the F7 comparison. Keep backups and close the game before switching versions. The asset package alone does not activate the renderer.
+
+The DLL emits private DII000–DII154 inline names on recognized editor rows. Each uses the panel's own layout and clipping. The game supplies a normal symbol binding and the custom quad uses reserved UV ranges to address the atlas. Ordinary UVs follow the original shader. The renderer can display extended assignments that are already present. It does not unlock controls.
+
+Check EditorIntegration.log for atlas activation. Missing local graphics prerequisites leave the editor in text mode. Activation does not confirm that the GPU loaded the shaders. Verify a single key, a mouse button, a combination, reassignment and scrolling in game. Check that controller prompts outside the editor are unchanged. To return to text mode, restore the previous DLL and preview files with Nioh closed. Keep EditorIconHistory.txt.
