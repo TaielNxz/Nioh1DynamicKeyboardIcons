@@ -29,3 +29,19 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 
 The test fixture records the numeric assignment fields and prompt shapes of all 120 rows from the workspace research snapshot (December 23, 2026). It is used to exercise both profiles and is independent of the installed game and ExtendedInput. The editor presenter test also covers the vanilla keyboard label catalog, supported mouse buttons, context guards, changes of assignment and optional capabilities.
+
+## Diagnostic module
+
+The optional Windows x64 diagnostic DLL verifies the supported Nioh 1.24.8.0 executable identity and runs the presenter against four owned input fixtures. It checks loading and the core's expected output inside the game environment. The fixtures are explicitly distinguished from live editor observations; the runtime editor adapter is still pending.
+
+Build from an x64 MSVC development environment:
+
+```sh
+cmake -S . -B build-diagnostic -DBUILD_TESTING=ON -DNIOH_BUILD_DIAGNOSTIC=ON
+cmake --build build-diagnostic --config Release
+ctest --test-dir build-diagnostic -C Release --output-on-failure
+```
+
+With the existing Nioh Native Mod Loader, use a separate `mods/Nioh1DynamicInputIcons/` directory containing the built `Nioh1DynamicInputIconsDiagnostic.dll`. Launch the game manually and check `Nioh1DynamicInputIconsDiagnostic.log` in that directory. A supported host produces `Host identity: Nioh 1.24.8.0 verified` followed by the fixture status and `Diagnostic finished`. An unsupported host reports its status and skips the fixtures.
+
+To remove the diagnostic, close Nioh and remove the diagnostic DLL and its log from that dedicated directory.
