@@ -315,45 +315,133 @@ void testInterfaceIcons() {
         return f;
     };
     auto lookup = [&](unsigned group, unsigned row) -> std::optional<AssignmentFields> {
+        if (group == 0 && row == 0) return key(0x10); // Q
+        if (group == 0 && row == 1) return key(0x12); // E
+        if (group == 0 && row == 2) return AssignmentFields{}; // DASH unassigned -> fallback to 0/3
+        if (group == 0 && row == 3) return key(0x39); // Space
         if (group == 0 && row == 5) return AssignmentFields{};
         if (group == 0 && row == 6) return fields;
+        if (group == 0 && row == 18) return key(0x2A); // LShift
+        if (group == 0 && row == 20) return key(0x01); // Esc (STATUS_MENU / SUPPORT)
+        if (group == 1 && row == 3) return key(0x23); // H
+        if (group == 1 && row == 4) return key(0x27); // ;
+        if (group == 1 && row == 7) return key(0x2E); // C (TPS)
+        if (group == 1 && row == 8) return key(0x13); // R (SHOT)
+        if (group == 1 && row == 10) return key(0x14); // T (Zoom R3)
+        if (group == 2 && row == 0) return key(0x10); // Q (STANCE)
         if (group == 2 && row == 2) return mixed;
-        if (group == 3 && row == 0) return fields;
+        if (group == 2 && row == 7) { AssignmentFields f{}; f.mouseSelector = 8; return f; } // Wheel Down
+        if (group == 2 && row == 8) return AssignmentFields{}; // sibling fallback to 2/7 -> deduplicate!
+        if (group == 2 && row == 9) return key(0x02); // 1
+        if (group == 2 && row == 10) return key(0x05); // 4
+        if (group == 3 && row == 0) return fields; // DECIDE (code 0 menu)
+        if (group == 3 && row == 6) return key(0x17); // I (Subfunction A / TRIANGLE)
+        if (group == 3 && row == 8) return key(0xC8); // Up
+        if (group == 3 && row == 9) return key(0xD0); // Down
+        if (group == 3 && row == 10) return key(0xCB); // Left
+        if (group == 3 && row == 11) return key(0xCD); // Right
+        if (group == 3 && row == 16) return key(0x14); // T (Scroll Up)
+        if (group == 3 && row == 17) return key(0x30); // B (Scroll Down)
+        if (group == 3 && row == 18) return key(0x22); // G (Sort / R3)
+        if (group == 3 && row == 19) return key(0x23); // H (Help)
         if (group == 3 && row == 20) return key(0x02, 0x2A);
         if (group == 3 && row == 21) return key(0x03, 0x39);
         if (group == 3 && row == 22) return key(0x2C, 0x1D);
         if (group == 3 && row == 23) return key(0x2D, 0x1C);
-        if (group == 4 && (row == 8 || row == 16 || row == 24)) return mixed;
+        if (group == 3 && row == 24) return key(0x2E); // C (L3 Storage)
+        if (group == 3 && row == 25) return key(0x11); // W
+        if (group == 3 && row == 26) return key(0x1F); // S
+        if (group == 4 && (row == 8 || row == 16)) return mixed;
+        if (group == 4 && row == 24) return fields;
         return std::nullopt;
     };
     auto tile = [&](std::u16string_view name, unsigned profile = 1, unsigned code = 0) {
         return interfaceTile(history, name, profile, lookup, code);
     };
+    auto tiles = [&](std::u16string_view name, unsigned profile = 1, unsigned code = 0) {
+        return interfaceTiles(history, name, profile, lookup, code);
+    };
     auto keyTile = [](unsigned code) {
         return atlas::decode(atlas::symbol(code, false).substr(4, 6));
     };
+
     require(tile(u"INTERACT") == keyTile(0x21),
             "Interaction should use its assigned sibling");
-    require(tile(u"MIDDLE_STANCE") == 34 && tile(u"SQUARE") == -1,
+    require(tile(u"MIDDLE_STANCE") == 34 && tile(u"SQUARE", 1, 8) == -1 && tile(u"SQUARE", 1, 0) == -1,
             "Literal buttons must not inherit stance mappings");
-    require(tile(u"DECIDE") == -1 && tile(u"DECIDE", 0) == 34,
-            "Require agreement across contexts using the active profile");
+    // Code-0 DECIDE resolves menu 3/0 directly; code-8 DECIDE requires group-4 agreement (4/8, 4/16, 4/24).
+    require(tile(u"DECIDE", 1, 0) == keyTile(0x21) &&
+            tile(u"DECIDE", 1, 8) == -1 && tile(u"DECIDE", 0, 8) == 34,
+            "Code-0 DECIDE uses menu 3/0 while code-8 requires group-4 agreement");
     fields.keyboardPrimary[1] = 0x24;
-    require(tile(u"DECIDE") == 34 && tile(u"INTERACT", 2) == -1,
+    require(tile(u"DECIDE", 1, 8) == 34 && tile(u"INTERACT", 2) == -1,
             "Refresh bindings and reject invalid profiles");
     fields.keyboardRequired[1] = 0x1D;
     require(tile(u"INTERACT") == -1, "Never omit a required modifier");
     fields.keyboardPrimary[1] = NoKey;
     fields.keyboardRequired[1] = NoKey;
     require(tile(u"INTERACT") == 148, "Mouse-only interactions use the mouse tile");
+
+    // Menu actions: HELP, R3 (Sort), L3 (Storage), SUPPORT, TRIANGLE, UP/DOWN/LEFT/RIGHT, L1/R1/L2/R2.
+    require(tile(u"HELP", 1, 0) == keyTile(0x23) && tile(u"HELP", 1, 8) == -1,
+            "HELP resolves menu 3/19 on code 0");
+    require(tile(u"R3", 1, 0) == keyTile(0x22) && tile(u"R3", 1, 8) == keyTile(0x14),
+            "R3 maps to Sort (3/18) on code 0 and Zoom (1/10) on code 8");
+    require(tile(u"L3", 1, 0) == keyTile(0x2E) && tile(u"L3", 1, 8) == -1,
+            "L3 maps to Storage switch (3/24) on code 0");
+    require(tile(u"SUPPORT", 1, 0) == keyTile(0x01) && tile(u"SUPPORT", 1, 8) == -1,
+            "SUPPORT maps to Status Menu / Subfunction (0/20) on code 0");
+    require(tile(u"TRIANGLE", 1, 0) == keyTile(0x17) && tile(u"TRIANGLE", 1, 8) == -1,
+            "Code-0 TRIANGLE resolves menu Subfunction A (3/6) without touching code-8");
+    require(tile(u"UP", 1, 0) == keyTile(0xC8) && tile(u"DOWN", 1, 0) == keyTile(0xD0) &&
+            tile(u"LEFT", 1, 0) == keyTile(0xCB) && tile(u"RIGHT", 1, 0) == keyTile(0xCD) &&
+            tile(u"UP", 1, 8) == -1,
+            "Code-0 single directional arrows resolve menu cursor rows");
+
+    // Menu tab/page tokens (code 0) vs combat tutorial tokens (code 8).
     require(tile(u"L1", 1, 0) == keyTile(0x02) && tile(u"R1", 1, 0) == keyTile(0x03) &&
             tile(u"L2", 1, 0) == keyTile(0x2C) && tile(u"R2", 1, 0) == keyTile(0x2D),
             "Code-0 L1/R1/L2/R2 must resolve to menu tab and page bindings");
     require(tile(u"L1", 0, 0) == keyTile(0x2A) && tile(u"R1", 0, 0) == keyTile(0x39),
             "Code-0 L1/R1 must follow active profile");
-    require(tile(u"L1", 1, 8) == -1 && tile(u"R1", 1, 8) == -1 &&
-            tile(u"L2", 1, 8) == -1 && tile(u"R2", 1, 8) == -1,
-            "Code-8 L1/R1/L2/R2 must not inherit menu tab/page mappings");
+    require(tile(u"L1", 1, 8) == -1 && tile(u"R1", 1, 8) == keyTile(0x10) &&
+            tile(u"L2", 1, 8) == keyTile(0x2E) && tile(u"R2", 1, 8) == keyTile(0x13),
+            "Code-8 R1/L2/R2 resolve to Stance, TPS, and Shot");
+
+    // Skill-list _S tokens (code 8 only), code-8 CROSS, and DASH/CROSS fallback from 0/2 to 0/3.
+    require(tile(u"LIGHT_ATTACK_S", 1, 8) == keyTile(0x10) &&
+            tile(u"HARD_ATTACK_S", 1, 8) == keyTile(0x12) &&
+            tile(u"STANCE_S", 1, 8) == keyTile(0x10) &&
+            tile(u"GUARD_S", 1, 8) == keyTile(0x2A) &&
+            tile(u"CROSS_S", 1, 8) == keyTile(0x39) &&
+            tile(u"CROSS", 1, 8) == keyTile(0x39) &&
+            tile(u"CROSS", 1, 0) == -1 &&
+            tile(u"DASH", 1, 8) == keyTile(0x39) &&
+            tile(u"LIGHT_ATTACK_S", 1, 0) == -1,
+            "Skill-list tokens and code-8 CROSS resolve cleanly");
+
+    // Paired directional tokens emit 2 tiles (or 1 when deduplicated).
+    const auto udMenu = tiles(u"UP_DOWN", 1, 0);
+    const auto lrMenu = tiles(u"LEFT_RIGHT", 1, 0);
+    const auto rsUd = tiles(u"RIGHT_STICK_UD", 1, 0);
+    const auto lsUd = tiles(u"LEFT_STICK_UD", 1, 0);
+    const auto udWeapon = tiles(u"UP_DOWN", 1, 8);
+    const auto lrWeapon = tiles(u"LEFT_RIGHT", 1, 8);
+    const auto rsLr = tiles(u"RIGHT_STICK_LR", 1, 8);
+    require(udMenu.count == 2 && udMenu.tiles[0] == keyTile(0xC8) && udMenu.tiles[1] == keyTile(0xD0),
+            "Code-0 UP_DOWN emits cursor up and down tiles");
+    require(lrMenu.count == 2 && lrMenu.tiles[0] == keyTile(0xCB) && lrMenu.tiles[1] == keyTile(0xCD),
+            "Code-0 LEFT_RIGHT emits cursor left and right tiles");
+    require(rsUd.count == 2 && rsUd.tiles[0] == keyTile(0x14) && rsUd.tiles[1] == keyTile(0x30),
+            "Code-0 RIGHT_STICK_UD emits scroll up and down tiles");
+    require(lsUd.count == 2 && lsUd.tiles[0] == keyTile(0x11) && lsUd.tiles[1] == keyTile(0x1F),
+            "Code-0 LEFT_STICK_UD emits left-stick menu up and down tiles");
+    require(udWeapon.count == 2 && udWeapon.tiles[0] == keyTile(0x02) && udWeapon.tiles[1] == keyTile(0x05),
+            "Code-8 UP_DOWN emits ranged weapon swap pair");
+    require(lrWeapon.count == 1 && lrWeapon.tiles[0] == 152,
+            "Code-8 LEFT_RIGHT deduplicates identical sibling fallback (Wheel Down)");
+    require(rsLr.count == 2 && rsLr.tiles[0] == keyTile(0x23) && rsLr.tiles[1] == keyTile(0x27),
+            "Code-8 RIGHT_STICK_LR emits lock-on target switch pair");
 }
 
 void testHudBindings() {

@@ -2,6 +2,7 @@
 
 #include "HostIdentity.h"
 #include "editor/EditorAtlas.h"
+#include "editor/InterfaceIcons.h"
 #include <MinHook.h>
 #include <atomic>
 #include <cstring>
@@ -11,7 +12,7 @@ namespace nioh::icons::graphics {
 using Handler = int (*)(void*, unsigned char, const char16_t*);
 inline std::atomic<Handler> original{};
 inline std::uintptr_t base{};
-using ResolveAction = int (*)(std::u16string_view, unsigned) noexcept;
+using ResolveAction = InterfaceTiles (*)(std::u16string_view, unsigned) noexcept;
 inline ResolveAction resolveAction{};
 
 template<class Fn>
@@ -59,8 +60,14 @@ inline int handle(void* context, unsigned char code, const char16_t* token) noex
     if (!n || n == 32) return fallback(context, code, token);
     const std::u16string_view name(token, n);
     const int editorTile = atlas::decode(name);
-    const int tile = editorTile >= 0 ? editorTile : resolveAction(name, code);
-    if (tile < 0) return fallback(context, code, token);
+    const InterfaceTiles resolved = editorTile >= 0
+        ? InterfaceTiles{{editorTile, -1}, 1}
+        : resolveAction(name, code);
+    if (resolved.count == 0 || resolved.count > resolved.tiles.size())
+        return fallback(context, code, token);
+    for (unsigned i = 0; i < resolved.count; ++i)
+        if (resolved.tiles[i] < 0 || resolved.tiles[i] >= 155)
+            return fallback(context, code, token);
     const auto* nativeToken = editorTile >= 0 ? u"SQUARE" : token;
 
     // Reuse the ordinary inline symbol's resource binding and layout scale.
@@ -76,14 +83,18 @@ inline int handle(void* context, unsigned char code, const char16_t* token) noex
     const float sy = code == 8 ? field<float>(context, 0x8BC) : routine<Scale>(0xDCFCC0)();
     if (!(sx >= 1.f/48 && sx <= 16 && sy >= 1.f/48 && sy <= 16))
         return fallback(context, code, nativeToken);
-    const Data data{resource, static_cast<std::uint16_t>(field<float>(context, 0x9D8)),
-                    static_cast<std::uint16_t>(field<float>(context, 0x9DC)),
-                    static_cast<int>(48 * sx), static_cast<int>(48 * sy),
-                    static_cast<unsigned>(tile)};
+    const auto fontWidth = static_cast<std::uint16_t>(field<float>(context, 0x9D8));
+    const auto fontHeight = static_cast<std::uint16_t>(field<float>(context, 0x9DC));
+    const int iconWidth = static_cast<int>(48 * sx);
+    const int iconHeight = static_cast<int>(48 * sy);
     using Emit = void (*)(void*, const Data*, unsigned);
     using Register = void (*)(void*, Callback, int);
-    routine<Emit>(0x56FC90)(context, &data, sizeof data);
-    routine<Register>(0x56FAF0)(context, draw, data.width);
+    for (unsigned i = 0; i < resolved.count; ++i) {
+        const Data data{resource, fontWidth, fontHeight, iconWidth, iconHeight,
+                        static_cast<unsigned>(resolved.tiles[i])};
+        routine<Emit>(0x56FC90)(context, &data, sizeof data);
+        routine<Register>(0x56FAF0)(context, draw, data.width);
+    }
     return 0;
 }
 

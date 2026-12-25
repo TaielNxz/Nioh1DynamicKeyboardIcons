@@ -122,7 +122,8 @@ std::optional<std::u16string> resolveReplacement(const EditorDelivery& delivery,
 // Called under historyMutex. Only record symbol names, never translated
 // text or user input. Limit repeated events and cap the session log.
 std::ofstream interfaceLog;
-void traceSymbol(std::u16string_view name, unsigned code, unsigned profile, int tile) {
+void traceSymbol(std::u16string_view name, unsigned code, unsigned profile,
+                 const nioh::icons::InterfaceTiles& resolved) {
     static std::map<std::pair<unsigned, std::u16string>, ULONGLONG> last;
     static unsigned count{};
     if (!interfaceLog.is_open() || count >= 512) return;
@@ -134,7 +135,16 @@ void traceSymbol(std::u16string_view name, unsigned code, unsigned profile, int 
     ++count;
     interfaceLog << now << " code=" << code << " profile=" << profile << " symbol=";
     for (const auto c : name) interfaceLog.put(static_cast<char>(c));
-    interfaceLog << " tile=" << tile << std::endl;
+    interfaceLog << " tile=";
+    if (resolved.count == 0) {
+        interfaceLog << -1;
+    } else {
+        for (unsigned i = 0; i < resolved.count; ++i) {
+            if (i) interfaceLog << ',';
+            interfaceLog << resolved.tiles[i];
+        }
+    }
+    interfaceLog << std::endl;
 }
 
 auto readBindings(std::uintptr_t settings) {
@@ -159,18 +169,18 @@ std::optional<nioh::icons::HudTiles> currentHud() {
     return nioh::icons::hudTiles(history, profile, readBindings(settings));
 }
 
-int resolveInterface(std::u16string_view name, unsigned code) noexcept {
+nioh::icons::InterfaceTiles resolveInterface(std::u16string_view name, unsigned code) noexcept {
     try {
         std::uintptr_t settings{};
         std::uint32_t profile{};
         if (!readGame(image + 0x189F420, settings) || !settings ||
-            !readGame(settings + 0xC44, profile) || profile > 1) return -1;
+            !readGame(settings + 0xC44, profile) || profile > 1) return {};
         const std::lock_guard lock(historyMutex);
-        const auto tile = nioh::icons::interfaceTile(history, name, profile, readBindings(settings), code);
-        traceSymbol(name, code, profile, tile);
-        return tile;
+        const auto resolved = nioh::icons::interfaceTiles(history, name, profile, readBindings(settings), code);
+        traceSymbol(name, code, profile, resolved);
+        return resolved;
     } catch (...) {
-        return -1;
+        return {};
     }
 }
 
