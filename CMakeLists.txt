@@ -69,6 +69,12 @@ if(BUILD_TESTING)
             tests/EditorDeliveryRelayCaller.asm native/EditorDeliveryRelay.asm)
         target_compile_features(EditorDeliveryRelayTest PRIVATE cxx_std_17)
         add_test(NAME EditorDeliveryRelayTest COMMAND EditorDeliveryRelayTest)
+
+        add_executable(HudBindingsTest tests/HudBindingsTest.cpp native/HostIdentity.cpp)
+        target_include_directories(HudBindingsTest PRIVATE native)
+        target_link_libraries(HudBindingsTest PRIVATE DynamicInputIconsCore minhook crypt32 d3d11)
+        target_compile_options(HudBindingsTest PRIVATE /W4 /permissive- /utf-8)
+        add_test(NAME HudBindingsTest COMMAND HudBindingsTest)
     endif()
 
     add_executable(EditorDeliveryTest tests/EditorDeliveryTest.cpp)

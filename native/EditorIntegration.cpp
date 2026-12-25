@@ -25,7 +25,32 @@ std::atomic<DeliverText> original{};
 std::uintptr_t image{};
 nioh::icons::EditorPromptHistory history;
 std::filesystem::path historyFile;
+std::filesystem::path integrationLogFile;
 std::mutex historyMutex;
+
+void logHudEvent(const nioh::icons::hud::Event& ev) noexcept {
+    try {
+        if (integrationLogFile.empty()) return;
+        std::ofstream log(integrationLogFile, std::ios::binary | std::ios::app);
+        if (!log) return;
+        switch (ev.kind) {
+        case nioh::icons::hud::EventKind::FirstCall:
+            log << "Dynamic HUD bridge: first PSSetShaderResources (slot=" << ev.slotIndex
+                << ", start=" << ev.start << ", count=" << ev.count << ")\n";
+            break;
+        case nioh::icons::hud::EventKind::FirstT70:
+            log << "Dynamic HUD bridge: first t70 (slot=" << ev.slotIndex
+                << ", start=" << ev.start << ", count=" << ev.count
+                << ", tex=" << ev.width << "x" << ev.height
+                << ", replaced=" << (ev.replaced ? "yes" : "no") << ")\n";
+            break;
+        case nioh::icons::hud::EventKind::FirstReplaced:
+            log << "Dynamic HUD bridge: t70 active (slot=" << ev.slotIndex << ")\n";
+            break;
+        }
+    } catch (...) {
+    }
+}
 
 bool readGameBytes(std::uintptr_t address, void* value, SIZE_T size) noexcept {
     SIZE_T bytesRead = 0;
@@ -201,8 +226,8 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
     try {
         const auto path = modulePath(static_cast<HMODULE>(module));
         if (!path) return 1;
-        std::ofstream log(path->parent_path() / L"EditorIntegration.log",
-                          std::ios::binary | std::ios::app);
+        integrationLogFile = path->parent_path() / L"EditorIntegration.log";
+        std::ofstream log(integrationLogFile, std::ios::binary | std::ios::app);
         if (!log) return 1;
         log << "PID " << GetCurrentProcessId() << " | Editor integration started.\n";
         if (!supportedHost()) {
@@ -224,8 +249,17 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
             }
             history.load(historyFile);
         }
-        if (atlasActive)
-            log << "Dynamic HUD bridge: " << (nioh::icons::hud::install(currentHud) ? "ready" : "unavailable") << '\n';
+        if (atlasActive) {
+            log.flush();
+            const auto hudStatus = nioh::icons::hud::install(
+                currentHud, D3D_DRIVER_TYPE_HARDWARE, logHudEvent);
+            log << "Dynamic HUD bridge: "
+                << (hudStatus ? "ready" : "unavailable")
+                << " (hooks=" << hudStatus.hookedCount
+                << ", immediate=" << (hudStatus.immediate ? "on" : "off")
+                << ", mt=" << (hudStatus.multithreaded ? "on" : "off")
+                << ", deferred=" << (hudStatus.deferred ? "on" : "off") << ")\n";
+        }
         log << "Editor integration active for the five action groups.\n";
         return 0;
     } catch (...) {

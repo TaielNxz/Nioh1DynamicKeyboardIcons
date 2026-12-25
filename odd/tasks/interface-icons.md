@@ -8,7 +8,7 @@ development | ask-on-risk | first unit ~230 authored lines | CTest and live UI
 ## Tasks
 - [ ] T1 (S1, S2, inline) Extend the single inline renderer to named actions and matching menu choices. Risk 5 (test deployment). Baseline f6bfc55.
 - [x] T2 (S2, inline) User confirmed eight calibration placements on 54c1919. Other screens remain unverified.
-- [ ] T3 (S3, inline) Single CPU-to-shader binding table, ~220 lines. Risk 4/5, render synchronization and local installation. CTest, FXC, WARP, live reassignment.
+- [x] T3 (S3, inline) Single CPU-to-shader binding table, ~220 lines. Risk 4/5, render synchronization and local installation. CTest, FXC, WARP, live reassignment.
 ## Log
 - L1: Los iconos se ven increibles, ahora el siguiente paso seria que estos iconos nuevos se vean en el resto de la interfaz del juego.
 En los menus, Pantallas de Carga, al apretar el boton de posturas durante el juego, al acercarse a un item que pide interactuar, etc.
@@ -22,3 +22,4 @@ En los menus, Pantallas de Carga, al apretar el boton de posturas durante el jue
 - L9: Seven files installed and verified. DLL 23CA9CB8. Backup build-configurator/dynamic-hud-54c1919-rollback/deployment.json. Original wrappers restored; HudProbe.hlsl is inactive. Working assessment medium under_budget. T3 awaits live test. Cumulative 437 changed lines, confirm chain strategy before commit.
 - L10: Sí, me parece bien mantener los commits separados en development y hacer una única integración a main cuando terminemos. Commiteá los cambios. Tambien los assets
 - L11: Feature branch chain on development. Separate runtime and generated artwork commits. One eventual integration into main. No remote operation.
+- L12: Live test on `feat/dynamic-hud` revealed two D3D11 interception issues: 3DMigoto's `load_library_redirect=2` redirected `LoadLibraryW(System32\d3d11.dll)` back to 3DMigoto's proxy `HackerContext`, and `nioh.exe` uses `ID3D10Multithread::SetMultithreadProtected(TRUE)`, causing Windows `d3d11.dll` to swap `ID3D11DeviceContext::PSSetShaderResources` through 4 immediate vtables (+1 deferred). Updated `native/HudBindings.h` to resolve the real `System32\d3d11.dll` by full module path and hook all 5 distinct `PSSetShaderResources` implementations with `HudBindingsTest` covering WARP and hardware (10/10 CTest). User confirmed live dynamic updates working (`slot=2`, `mt=on`, `t70 active`).
