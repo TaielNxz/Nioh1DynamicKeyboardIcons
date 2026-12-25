@@ -1,5 +1,6 @@
 #include "editor/EditorPromptPresenter.h"
 #include "editor/EditorAtlas.h"
+#include "editor/InterfaceIcons.h"
 
 #include <chrono>
 #include <filesystem>
@@ -300,8 +301,43 @@ void testOptionalExtensions() {
 
 }
 
+void testInterfaceIcons() {
+    EditorPromptHistory history;
+    history.enableIcons();
+    auto mixed = attackPrompt().fields;
+    mixed.keyboardPrimary[1] = 0x24;
+    auto fields = mixed;
+    fields.keyboardPrimary[1] = 0x21;
+    auto lookup = [&](unsigned group, unsigned row) -> std::optional<AssignmentFields> {
+        if (group == 0 && row == 5) return AssignmentFields{};
+        if (group == 0 && row == 6) return fields;
+        if (group == 2 && row == 2) return mixed;
+        if (group == 3 && row == 0) return fields;
+        if (group == 4 && (row == 8 || row == 16 || row == 24)) return mixed;
+        return std::nullopt;
+    };
+    auto tile = [&](std::u16string_view name, unsigned profile = 1) {
+        return interfaceTile(history, name, profile, lookup);
+    };
+    require(tile(u"INTERACT") == atlas::decode(atlas::symbol(0x21, false).substr(4,6)),
+            "Interaction should use its assigned sibling");
+    require(tile(u"MIDDLE_STANCE") == 34 && tile(u"SQUARE") == -1,
+            "Literal buttons must not inherit stance mappings");
+    require(tile(u"DECIDE") == -1 && tile(u"DECIDE", 0) == 34,
+            "Require agreement across contexts using the active profile");
+    fields.keyboardPrimary[1] = 0x24;
+    require(tile(u"DECIDE") == 34 && tile(u"INTERACT", 2) == -1,
+            "Refresh bindings and reject invalid profiles");
+    fields.keyboardRequired[1] = 0x1D;
+    require(tile(u"INTERACT") == -1, "Never omit a required modifier");
+    fields.keyboardPrimary[1] = NoKey;
+    fields.keyboardRequired[1] = NoKey;
+    require(tile(u"INTERACT") == 148, "Mouse-only interactions use the mouse tile");
+}
+
 int main() {
     try {
+        testInterfaceIcons();
         testActionKeyWithLiveSnapshots();
         testCapturedBindingAndReassignment();
         testIndependentAlternatives();

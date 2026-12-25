@@ -11,6 +11,8 @@ namespace nioh::icons::graphics {
 using Handler = int (*)(void*, unsigned char, const char16_t*);
 inline std::atomic<Handler> original{};
 inline std::uintptr_t base{};
+using ResolveAction = int (*)(std::u16string_view, unsigned) noexcept;
+inline ResolveAction resolveAction{};
 
 template<class Fn>
 Fn routine(std::uintptr_t rva) noexcept {
@@ -50,12 +52,16 @@ T field(const void* object, std::size_t offset) noexcept {
 
 inline int handle(void* context, unsigned char code, const char16_t* token) noexcept {
     const auto fallback = original.load(std::memory_order_acquire);
-    if (code || !context || !token || token[0] != u'D')
+    if ((code != 0 && code != 8) || !context || !token)
         return fallback(context, code, token);
     std::size_t n = 0;
-    while (n < 7 && token[n]) ++n;
-    const int tile = atlas::decode({token, n});
+    while (n < 32 && token[n]) ++n;
+    if (!n || n == 32) return fallback(context, code, token);
+    const std::u16string_view name(token, n);
+    const int editorTile = code == 0 ? atlas::decode(name) : -1;
+    const int tile = editorTile >= 0 ? editorTile : resolveAction(name, code);
     if (tile < 0) return fallback(context, code, token);
+    const auto* nativeToken = editorTile >= 0 ? u"SQUARE" : token;
 
     // Reuse the ordinary inline symbol's resource binding and layout scale.
     // Only our callback supplies atlas UVs. No game textures are modified.
@@ -63,11 +69,13 @@ inline int handle(void* context, unsigned char code, const char16_t* token) noex
     const auto symbols = manager ? field<void*>(manager, 0x130) : nullptr;
     using Lookup = void* (*)(void*, int);
     const auto resource = symbols ? routine<Lookup>(0xACABF0)(symbols, 2) : nullptr;
-    if (!resource) return fallback(context, code, u"SQUARE");
+    if (!resource) return fallback(context, code, nativeToken);
     using Scale = float (*)();
-    const float sx = routine<Scale>(0xDCFC90)(), sy = routine<Scale>(0xDCFCC0)();
-    if (!(sx > 0 && sx <= 16 && sy > 0 && sy <= 16))
-        return fallback(context, code, u"SQUARE");
+    // The 08 handler scales symbols locally, independently of the editor.
+    const float sx = code == 8 ? field<float>(context, 0x8B8) : routine<Scale>(0xDCFC90)();
+    const float sy = code == 8 ? field<float>(context, 0x8BC) : routine<Scale>(0xDCFCC0)();
+    if (!(sx >= 1.f/48 && sx <= 16 && sy >= 1.f/48 && sy <= 16))
+        return fallback(context, code, nativeToken);
     const Data data{resource, static_cast<std::uint16_t>(field<float>(context, 0x9D8)),
                     static_cast<std::uint16_t>(field<float>(context, 0x9DC)),
                     static_cast<int>(48 * sx), static_cast<int>(48 * sy),
@@ -95,7 +103,7 @@ inline bool available() {
     return true;
 }
 
-inline bool install(std::uintptr_t image) {
+inline bool install(std::uintptr_t image, ResolveAction resolver) {
     if (!available()) return false;
     struct Signature { std::uintptr_t rva; unsigned char bytes[6]; };
     constexpr Signature expected[]{
@@ -111,6 +119,7 @@ inline bool install(std::uintptr_t image) {
         if (std::memcmp(reinterpret_cast<void*>(image + sig.rva), sig.bytes, sizeof sig.bytes))
             return false;
     base = image;
+    resolveAction = resolver;
     auto* target = reinterpret_cast<void*>(image + 0xDDDD30);
     void* trampoline{};
     if (MH_CreateHook(target, reinterpret_cast<void*>(handle), &trampoline) != MH_OK) return false;

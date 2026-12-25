@@ -2,6 +2,7 @@
 #include "EditorGraphics.h"
 #include "HostIdentity.h"
 #include "editor/EditorPromptPresenter.h"
+#include "editor/InterfaceIcons.h"
 
 #include <MinHook.h>
 #include <array>
@@ -91,6 +92,48 @@ std::optional<std::u16string> resolveReplacement(const EditorDelivery& delivery,
     return replacement;
 }
 
+// Called under historyMutex. Only record symbol names, never translated
+// text or user input. Limit repeated events and cap the session log.
+std::ofstream interfaceLog;
+void traceSymbol(std::u16string_view name, unsigned code, unsigned profile, int tile) {
+    static std::map<std::pair<unsigned, std::u16string>, ULONGLONG> last;
+    static unsigned count{};
+    if (!interfaceLog.is_open() || count >= 512) return;
+    if (name.find_first_not_of(u"ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789") != name.npos) return;
+    const auto now = GetTickCount64();
+    auto& previous = last[{code, std::u16string(name)}];
+    if (previous && now - previous < 5000) return;
+    previous = now;
+    ++count;
+    interfaceLog << now << " code=" << code << " profile=" << profile << " symbol=";
+    for (const auto c : name) interfaceLog.put(static_cast<char>(c));
+    interfaceLog << " tile=" << tile << std::endl;
+}
+
+int resolveInterface(std::u16string_view name, unsigned code) noexcept {
+    try {
+        std::uintptr_t settings{};
+        std::uint32_t profile{};
+        if (!readGame(image + 0x189F420, settings) || !settings ||
+            !readGame(settings + 0xC44, profile) || profile > 1) return -1;
+        const std::lock_guard lock(historyMutex);
+        const auto tile = nioh::icons::interfaceTile(history, name, profile,
+            [&](unsigned group, unsigned row) -> std::optional<nioh::icons::AssignmentFields> {
+                constexpr unsigned offsets[]{0xC84,0xF84,0x11C4,0x14C4,0x1944};
+                constexpr unsigned sizes[]{22,14,19,33,32};
+                if (group >= 5 || row >= sizes[group]) return std::nullopt;
+                std::array<std::uint32_t, 6> record{};
+                if (!readGame(settings + offsets[group] + row * sizeof(record), record))
+                    return std::nullopt;
+                return nioh::icons::decodeEditorAssignment(record);
+            });
+        traceSymbol(name, code, profile, tile);
+        return tile;
+    } catch (...) {
+        return -1;
+    }
+}
+
 bool matchesImageCode() noexcept {
     // Verify the original function entry and its call from the icon column.
     constexpr std::array<std::uint8_t, 10> entry{0x48, 0x89, 0x5C, 0x24, 0x08,
@@ -156,8 +199,9 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
         {
             const std::lock_guard lock(historyMutex);
             if (!install(static_cast<HMODULE>(module), log)) return 1;
-            if (nioh::icons::graphics::install(image)) {
+            if (nioh::icons::graphics::install(image, resolveInterface)) {
                 history.enableIcons();
+                interfaceLog.open(path->parent_path() / L"InterfaceSymbols.log");
                 log << "Editor atlas handler active (155 tiles).\n";
             } else {
                 log << "Editor atlas unavailable. Using text labels.\n";
