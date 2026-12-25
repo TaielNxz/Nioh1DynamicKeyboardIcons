@@ -7,7 +7,7 @@ bool NearRGB(Texture2D<float4> src, int2 p, float3 rgb) {
 float LoadHudTile(int slot) {
     uint cols, rows;
     hudBindings.GetDimensions(cols, rows);
-    if (cols != 16 || rows != 1 || slot < 0 || slot >= 16) return -1.0;
+    if (cols != 17 || rows != 1 || slot < 0 || slot >= 17) return -1.0;
     float tile = round(hudBindings.Load(int3(slot, 0, 0)) * 255.0) - 1.0;
     return (tile >= 0.0 && tile < 155.0) ? tile : -1.0;
 }
@@ -25,7 +25,8 @@ float4 SampleHudAtlas(SamplerState smp, float tile, float2 local) {
     return editorAtlas.SampleLevel(smp, pixel / float2(768.0, 480.0), 0);
 }
 
-// Uniform-only 48x48 menu sprite matcher (LB/RB/LT/RT + Blacksmith KajiTop Y).
+// Uniform-only 48x48 menu sprite matcher (LB/RB/LT/RT, KajiTop/TeaTop Y, and
+// NPC dialogue advance A/B in KajiTalkTop/TeaTalkTop).
 // Midpoint (140,142,140) on RB(30,22) matches both BC3 (k=3) and BGRA (k=0, ent=1510).
 int MatchUniformMenu48Slot(Texture2D<float4> src) {
     if (NearRGB(src, int2(13, 25), float3(153, 150, 153)) &&
@@ -48,6 +49,14 @@ int MatchUniformMenu48Slot(Texture2D<float4> src) {
         NearRGB(src, int2(24, 24), float3(231, 219, 107)) &&
         NearRGB(src, int2(29, 17), float3(231, 219, 107)) &&
         NearRGB(src, int2(24, 32), float3(214, 199, 99))) return 15;
+    if (NearRGB(src, int2(24, 17), float3(107, 203, 107)) &&
+        NearRGB(src, int2(17, 30), float3(107, 199, 107)) &&
+        NearRGB(src, int2(30, 31), float3(107, 199, 107)) &&
+        NearRGB(src, int2(24, 23), float3(8, 8, 8))) return 16;
+    if (NearRGB(src, int2(18, 17), float3(145, 52, 57)) &&
+        NearRGB(src, int2(31, 26), float3(93, 37, 40)) &&
+        NearRGB(src, int2(19, 32), float3(231, 81, 90)) &&
+        NearRGB(src, int2(28, 18), float3(222, 77, 90))) return 16;
     return -1;
 }
 
@@ -81,7 +90,7 @@ bool DrawHud(out float4 color, Texture2D<float4> src, SamplerState smp,
         return DrawHudTile(color, src, smp, tile, local, position, mode);
     } else if (w == 48) {
         // Restrict literal X/Y footer sprite fallback to the 1080p menu footer;
-        // outside the footer, Y maps to slot 15 (Blacksmith Menu::KajiTop only).
+        // outside the footer, Y maps to slot 15 (KajiTop/TeaTop only).
         if (position.y >= 971 && position.y < 1021) {
             if (NearRGB(src, int2(18, 17), float3(99, 170, 222)) &&
                 NearRGB(src, int2(18, 32), float3(99, 174, 222)) &&
@@ -157,8 +166,8 @@ bool DrawHud5050(out float4 color, Texture2D<float4> src, SamplerState smp,
         }
     } else if (w == 48 && h == 48) {
         // In-world interact small 48x48 red B (ent=60[47], ent=63[2], ent=64[2]),
-        // plus uniform 48x48 menu sprites (LB/RB/LT/RT and Blacksmith Y) if drawn
-        // through the 2-stage UI blend shader.
+        // plus uniform 48x48 menu sprites (LB/RB/LT/RT, KajiTop/TeaTop Y, and
+        // KajiTalkTop/TeaTalkTop A/B) if drawn through the 2-stage UI blend shader.
         int slot = -1;
         if (NearRGB(src, int2(17, 14), float3(231, 80, 91)) &&
             NearRGB(src, int2(17, 33), float3(231, 80, 91)) &&

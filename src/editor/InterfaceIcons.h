@@ -139,13 +139,15 @@ int interfaceTile(const EditorPromptHistory& history, std::u16string_view name,
 //  6..7:  DII_MENU_X, DII_MENU_Y (suppressed while Controls controller diagram is visible)
 //  8..11: DII_MENU_LB, DII_MENU_RB, DII_MENU_LT, DII_MENU_RT (suppressed on Controls diagram)
 // 12..14: DII_DECIDE (loading/dialogue 68x68), INTERACT (in-world 68x68/48x48), DII_MENU_L3 (700x108)
-// 15:     DII_KAJI_Y (Blacksmith Menu::KajiTop speech balloon Y, active only while KajiTop is visible)
+// 15:     DII_MENU_Y (Blacksmith Menu::KajiTop and Hidden Teahouse Menu::TeaTop speech balloon Y)
+// 16:     DII_DECIDE (NPC dialogue 48x48 advance button in Menu::KajiTalkTop and Menu::TeaTalkTop)
 struct HudVisibility {
     bool controllerDiagram = false;
-    bool blacksmith = false;
+    bool talkBalloon = false;
+    bool npcDialogue = false;
 };
 
-using HudTiles = std::array<std::uint8_t, 16>;
+using HudTiles = std::array<std::uint8_t, 17>;
 template<class Read>
 HudTiles hudTiles(const EditorPromptHistory& history, unsigned profile, const Read& read,
                   HudVisibility visibility = {}) {
@@ -153,11 +155,12 @@ HudTiles hudTiles(const EditorPromptHistory& history, unsigned profile, const Re
         u"NORMAL_BULLET", u"SPECIAL_BULLET", u"MIDDLE_STANCE", u"UPPER_STANCE",
         u"LOWER_STANCE", u"SHEATHE", u"DII_MENU_X", u"DII_MENU_Y",
         u"DII_MENU_LB", u"DII_MENU_RB", u"DII_MENU_LT", u"DII_MENU_RT",
-        u"DII_DECIDE", u"INTERACT", u"DII_MENU_L3", u"DII_MENU_Y"};
+        u"DII_DECIDE", u"INTERACT", u"DII_MENU_L3", u"DII_MENU_Y", u"DII_DECIDE"};
     HudTiles result{};
     for (unsigned i = 0; i < result.size(); ++i) {
         if (visibility.controllerDiagram && i >= 6 && i <= 11) continue;
-        if (i == 15 && !visibility.blacksmith) continue;
+        if (i == 15 && !visibility.talkBalloon) continue;
+        if (i == 16 && !visibility.npcDialogue) continue;
         result[i] = static_cast<std::uint8_t>(1 + interfaceTile(history, names[i], profile, read));
     }
     return result;

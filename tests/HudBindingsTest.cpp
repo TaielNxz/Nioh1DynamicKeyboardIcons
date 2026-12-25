@@ -71,7 +71,7 @@ HudTiles readBack8x1(ID3D11Device* device, ID3D11DeviceContext* immediate,
     texture->GetDesc(&desc);
     require(desc.Width == static_cast<UINT>(HudTiles{}.size()) && desc.Height == 1 &&
                 desc.Format == DXGI_FORMAT_R8_UNORM,
-            "Expected 16x1 R8_UNORM HUD binding texture");
+            "Expected 17x1 R8_UNORM HUD binding texture");
 
     D3D11_TEXTURE2D_DESC stagingDesc = desc;
     stagingDesc.Usage = D3D11_USAGE_STAGING;
@@ -209,7 +209,7 @@ void exerciseDriver(D3D_DRIVER_TYPE driver, const std::string& label, bool requi
     require(bound.Get() == other.Get(),
             label + ": ExecuteCommandList(RestoreContextState=TRUE) did not restore state");
 
-    // 6. Worker thread using a deferred context immediately shares the cached 16x1 SRV.
+    // 6. Worker thread using a deferred context immediately shares the cached Nx1 SRV.
     ComPtr<ID3D11ShaderResourceView> workerBound;
     std::thread worker([&]() {
         deferred->PSSetShaderResources(70, 1, &markerPtr);

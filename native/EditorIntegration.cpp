@@ -171,13 +171,26 @@ bool isControllerReferenceMenuVisible() noexcept {
            !isMenuVisible(manager, 0x1F0);
 }
 
+bool isDialogueMenuActive(std::uintptr_t manager, std::uintptr_t slotOffset) noexcept {
+    std::uintptr_t menu{};
+    std::uint8_t visible{};
+    std::uint32_t state{};
+    if (!manager || !readGame(manager + slotOffset, menu) || !menu) return false;
+    return (readGame(menu + 0x28, visible) && visible != 0) ||
+           (readGame(menu + 0x60, state) && state != 0);
+}
+
 nioh::icons::HudVisibility readHudVisibility() noexcept {
     nioh::icons::HudVisibility visibility{};
     std::uintptr_t manager{};
     if (!readGame(image + 0x189F400, manager) || !manager) return visibility;
     visibility.controllerDiagram = isControllerReferenceMenuVisible();
-    // Menu::KajiTop (0x98 -> +0x4C0).
-    visibility.blacksmith = isMenuVisible(manager, 0x4C0);
+    // Menu::KajiTop (0x98 -> +0x4C0, Blacksmith) and Menu::TeaTop (0xDA -> +0x6D0, Hidden Teahouse).
+    visibility.talkBalloon = isMenuVisible(manager, 0x4C0) || isMenuVisible(manager, 0x6D0);
+    // Menu::KajiTalkTop (0x9F -> +0x4F8) and Menu::TeaTalkTop (0xE2 -> +0x710).
+    visibility.npcDialogue = !visibility.controllerDiagram &&
+                             (isDialogueMenuActive(manager, 0x4F8) ||
+                              isDialogueMenuActive(manager, 0x710));
     return visibility;
 }
 

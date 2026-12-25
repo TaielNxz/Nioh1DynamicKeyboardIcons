@@ -53,7 +53,7 @@ inline OnEvent onEvent{};
 
 // 3DMigoto binds a second reference to our atlas at t70 for the UI
 // shaders only. Replace that reference, leaving the actual atlas untouched.
-// Shared across threads so deferred/worker contexts reuse the immutable 16x1
+// Shared across threads so deferred/worker contexts reuse the immutable Nx1
 // SRV immediately without per-thread misses or flicker.
 struct Table {
     std::mutex mutex;
