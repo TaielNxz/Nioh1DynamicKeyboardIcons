@@ -160,15 +160,23 @@ bool isMenuVisible(std::uintptr_t manager, std::uintptr_t slotOffset) noexcept {
            readGame(menu + 0x28, visible) && visible != 0;
 }
 
+bool isControllerReferenceMenuVisible() noexcept {
+    std::uintptr_t manager{};
+    if (!readGame(image + 0x189F400, manager) || !manager) return false;
+    // Menu::ControllerSettingList (0x130 -> +0x980, "Tabla de controles"),
+    // Menu::ControllerSetting (0x3C -> +0x1E0), Menu::SteamControllerSetting (0x3D -> +0x1E8),
+    // excluded when Menu::SteamKeymouseSetting (0x3E -> +0x1F0) is active.
+    if (isMenuVisible(manager, 0x980)) return true;
+    return (isMenuVisible(manager, 0x1E0) || isMenuVisible(manager, 0x1E8)) &&
+           !isMenuVisible(manager, 0x1F0);
+}
+
 nioh::icons::HudVisibility readHudVisibility() noexcept {
     nioh::icons::HudVisibility visibility{};
     std::uintptr_t manager{};
     if (!readGame(image + 0x189F400, manager) || !manager) return visibility;
-    // Menu::ControllerSetting (0x3C -> +0x1E0), Menu::SteamControllerSetting (0x3D -> +0x1E8),
-    // Menu::SteamKeymouseSetting (0x3E -> +0x1F0), Menu::KajiTop (0x98 -> +0x4C0).
-    visibility.controllerDiagram =
-        (isMenuVisible(manager, 0x1E0) || isMenuVisible(manager, 0x1E8)) &&
-        !isMenuVisible(manager, 0x1F0);
+    visibility.controllerDiagram = isControllerReferenceMenuVisible();
+    // Menu::KajiTop (0x98 -> +0x4C0).
     visibility.blacksmith = isMenuVisible(manager, 0x4C0);
     return visibility;
 }
@@ -207,6 +215,9 @@ std::optional<nioh::icons::HudTiles> currentHud() {
 
 nioh::icons::InterfaceTiles resolveInterface(std::u16string_view name, unsigned code) noexcept {
     try {
+        // Keep gamepad-only Controls screens (diagram and "Tabla de controles")
+        // on native controller icons while keeping code-0 navigation footers dynamic.
+        if (code == 8 && isControllerReferenceMenuVisible()) return {};
         std::uintptr_t settings{};
         std::uint32_t profile{};
         if (!readGame(image + 0x189F420, settings) || !settings ||
@@ -286,7 +297,7 @@ std::optional<RewrittenDeliveryText> resolveCompoundPromptReplacement(
 // the rewritten temporary does not need process-lifetime retention.
 void setPaneTextHook(void* pane, const char16_t* text, std::int32_t length) noexcept {
     const auto setText = originalSetPaneText.load(std::memory_order_acquire);
-    if (text) {
+    if (text && !isControllerReferenceMenuVisible()) {
         try {
             if (auto replacement = resolveCompoundPromptReplacement(text, length)) {
                 setText(pane, replacement->text.c_str(), replacement->length);

@@ -94,15 +94,9 @@ inline std::optional<std::u16string> rewriteCompoundPrompts(std::u16string_view 
         replaceAll(u"^08~CIRCLE_S~", u"^08~SHEATHE~");
     }
 
-    // Stance change & Sheathe instructions containing ^08~STANCE~:
-    if (out.find(u"^08~STANCE~") != std::u16string::npos) {
-        replaceAll(u"^08~TRIANGLE~", u"^08~UPPER_STANCE~");
-        replaceAll(u"^08~SQUARE~", u"^08~MIDDLE_STANCE~");
-        replaceAll(u"^08~CROSS~", u"^08~LOWER_STANCE~");
-        replaceAll(u"^08~CIRCLE~", u"^08~SHEATHE~");
-    }
-
     // Living Weapon / Guardian Spirit Skill: ^08~CIRCLE~ + ^08~HARD_ATTACK~ (ASCII '+' or fullwidth '＋').
+    // Run BEFORE the STANCE block so multi-line text containing both STANCE and
+    // CIRCLE+HARD_ATTACK does not rewrite Living Weapon's CIRCLE to SHEATHE.
     constexpr std::u16string_view circleTok = u"^08~CIRCLE~";
     constexpr std::u16string_view hardTok = u"^08~HARD_ATTACK~";
     constexpr std::u16string_view livingTok = u"^08~DII_LIVING_WEAPON~";
@@ -122,6 +116,14 @@ inline std::optional<std::u16string> rewriteCompoundPrompts(std::u16string_view 
             }
         }
         searchPos += circleTok.size();
+    }
+
+    // Stance change & Sheathe instructions containing ^08~STANCE~:
+    if (out.find(u"^08~STANCE~") != std::u16string::npos) {
+        replaceAll(u"^08~TRIANGLE~", u"^08~UPPER_STANCE~");
+        replaceAll(u"^08~SQUARE~", u"^08~MIDDLE_STANCE~");
+        replaceAll(u"^08~CROSS~", u"^08~LOWER_STANCE~");
+        replaceAll(u"^08~CIRCLE~", u"^08~SHEATHE~");
     }
 
     return changed ? std::optional<std::u16string>(std::move(out)) : std::nullopt;

@@ -121,9 +121,12 @@ int main() {
     const auto lwAscii = rewriteCompoundPrompts(u"^08~CIRCLE~+^08~HARD_ATTACK~ con el indicador lleno");
     const auto lwSpaced = rewriteCompoundPrompts(u"Pulsa ^08~CIRCLE~ + ^08~HARD_ATTACK~");
     const auto lwFullwidth = rewriteCompoundPrompts(u"^08~CIRCLE~\uFF0B^08~HARD_ATTACK~");
+    const auto lwMultiline = rewriteCompoundPrompts(
+        u"^08~STANCE~ + ^08~CIRCLE~\n^08~CIRCLE~+^08~HARD_ATTACK~");
     if (!lwAscii || *lwAscii != u"^08~DII_LIVING_WEAPON~ con el indicador lleno" ||
         !lwSpaced || *lwSpaced != u"Pulsa ^08~DII_LIVING_WEAPON~" ||
-        !lwFullwidth || *lwFullwidth != u"^08~DII_LIVING_WEAPON~") {
+        !lwFullwidth || *lwFullwidth != u"^08~DII_LIVING_WEAPON~" ||
+        !lwMultiline || *lwMultiline != u"^08~STANCE~ + ^08~SHEATHE~\n^08~DII_LIVING_WEAPON~") {
         std::cerr << "Expected Living Weapon CIRCLE+HARD_ATTACK compounds to rewrite.\n";
         return 1;
     }
