@@ -28,6 +28,9 @@ nioh::icons::EditorPromptHistory history;
 std::filesystem::path historyFile;
 std::filesystem::path integrationLogFile;
 std::mutex historyMutex;
+std::mutex interfaceLogMutex;
+std::mutex cachedHudMutex;
+std::optional<nioh::icons::HudTiles> cachedHudTiles;
 
 void logHudEvent(const nioh::icons::hud::Event& ev) noexcept {
     try {
@@ -119,11 +122,12 @@ std::optional<std::u16string> resolveReplacement(const EditorDelivery& delivery,
     return replacement;
 }
 
-// Called under historyMutex. Only record symbol names, never translated
-// text or user input. Limit repeated events and cap the session log.
+// Only record symbol names, never translated text or user input.
+// Uses its own mutex so disk flushes never contend with historyMutex/currentHud().
 std::ofstream interfaceLog;
 void traceSymbol(std::u16string_view name, unsigned code, unsigned profile,
                  const nioh::icons::InterfaceTiles& resolved) {
+    const std::lock_guard lock(interfaceLogMutex);
     static std::map<std::pair<unsigned, std::u16string>, ULONGLONG> last;
     static unsigned count{};
     if (!interfaceLog.is_open() || count >= 512) return;
@@ -147,6 +151,26 @@ void traceSymbol(std::u16string_view name, unsigned code, unsigned profile,
     interfaceLog << std::endl;
 }
 
+bool isMenuVisible(std::uintptr_t manager, std::uintptr_t slotOffset) noexcept {
+    std::uintptr_t menu{};
+    std::uint8_t visible{};
+    return manager && readGame(manager + slotOffset, menu) && menu &&
+           readGame(menu + 0x28, visible) && visible != 0;
+}
+
+nioh::icons::HudVisibility readHudVisibility() noexcept {
+    nioh::icons::HudVisibility visibility{};
+    std::uintptr_t manager{};
+    if (!readGame(image + 0x189F400, manager) || !manager) return visibility;
+    // Menu::ControllerSetting (0x3C -> +0x1E0), Menu::SteamControllerSetting (0x3D -> +0x1E8),
+    // Menu::SteamKeymouseSetting (0x3E -> +0x1F0), Menu::KajiTop (0x98 -> +0x4C0).
+    visibility.controllerDiagram =
+        (isMenuVisible(manager, 0x1E0) || isMenuVisible(manager, 0x1E8)) &&
+        !isMenuVisible(manager, 0x1F0);
+    visibility.blacksmith = isMenuVisible(manager, 0x4C0);
+    return visibility;
+}
+
 auto readBindings(std::uintptr_t settings) {
     return [settings](unsigned group, unsigned row) -> std::optional<nioh::icons::AssignmentFields> {
         constexpr unsigned offsets[]{0xC84,0xF84,0x11C4,0x14C4,0x1944};
@@ -161,12 +185,22 @@ auto readBindings(std::uintptr_t settings) {
 
 std::optional<nioh::icons::HudTiles> currentHud() {
     std::unique_lock lock(historyMutex, std::try_to_lock);
-    if (!lock) return std::nullopt;
+    if (!lock) {
+        const std::lock_guard cacheLock(cachedHudMutex);
+        return cachedHudTiles;
+    }
     std::uintptr_t settings{};
     std::uint32_t profile{};
     if (!readGame(image + 0x189F420, settings) || !settings ||
         !readGame(settings + 0xC44, profile) || profile > 1) return nioh::icons::HudTiles{};
-    return nioh::icons::hudTiles(history, profile, readBindings(settings));
+    const auto visibility = readHudVisibility();
+    const auto tiles = nioh::icons::hudTiles(history, profile, readBindings(settings), visibility);
+    lock.unlock();
+    {
+        const std::lock_guard cacheLock(cachedHudMutex);
+        cachedHudTiles = tiles;
+    }
+    return tiles;
 }
 
 nioh::icons::InterfaceTiles resolveInterface(std::u16string_view name, unsigned code) noexcept {
@@ -175,8 +209,11 @@ nioh::icons::InterfaceTiles resolveInterface(std::u16string_view name, unsigned 
         std::uint32_t profile{};
         if (!readGame(image + 0x189F420, settings) || !settings ||
             !readGame(settings + 0xC44, profile) || profile > 1) return {};
-        const std::lock_guard lock(historyMutex);
-        const auto resolved = nioh::icons::interfaceTiles(history, name, profile, readBindings(settings), code);
+        nioh::icons::InterfaceTiles resolved{};
+        {
+            const std::lock_guard lock(historyMutex);
+            resolved = nioh::icons::interfaceTiles(history, name, profile, readBindings(settings), code);
+        }
         traceSymbol(name, code, profile, resolved);
         return resolved;
     } catch (...) {

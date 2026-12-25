@@ -7,6 +7,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -26,10 +27,11 @@ std::atomic<int> gFirstReplacedCount{0};
 
 std::optional<HudTiles> readTestTiles() {
     const auto base = gRevision.load(std::memory_order_acquire);
-    return HudTiles{base, static_cast<std::uint8_t>(base + 1), static_cast<std::uint8_t>(base + 2),
-                    static_cast<std::uint8_t>(base + 3), static_cast<std::uint8_t>(base + 4),
-                    static_cast<std::uint8_t>(base + 5), static_cast<std::uint8_t>(base + 6),
-                    static_cast<std::uint8_t>(base + 7)};
+    HudTiles tiles{};
+    for (std::size_t i = 0; i < tiles.size(); ++i) {
+        tiles[i] = static_cast<std::uint8_t>(base + i);
+    }
+    return tiles;
 }
 
 void recordEvent(const Event& ev) noexcept {
@@ -69,7 +71,7 @@ HudTiles readBack8x1(ID3D11Device* device, ID3D11DeviceContext* immediate,
     texture->GetDesc(&desc);
     require(desc.Width == static_cast<UINT>(HudTiles{}.size()) && desc.Height == 1 &&
                 desc.Format == DXGI_FORMAT_R8_UNORM,
-            "Expected 1D R8_UNORM HUD binding texture");
+            "Expected 16x1 R8_UNORM HUD binding texture");
 
     D3D11_TEXTURE2D_DESC stagingDesc = desc;
     stagingDesc.Usage = D3D11_USAGE_STAGING;
@@ -206,6 +208,16 @@ void exerciseDriver(D3D_DRIVER_TYPE driver, const std::string& label, bool requi
     immediate->PSGetShaderResources(70, 1, &bound);
     require(bound.Get() == other.Get(),
             label + ": ExecuteCommandList(RestoreContextState=TRUE) did not restore state");
+
+    // 6. Worker thread using a deferred context immediately shares the cached 16x1 SRV.
+    ComPtr<ID3D11ShaderResourceView> workerBound;
+    std::thread worker([&]() {
+        deferred->PSSetShaderResources(70, 1, &markerPtr);
+        deferred->PSGetShaderResources(70, 1, &workerBound);
+    });
+    worker.join();
+    require(workerBound.Get() == deferredBound.Get(),
+            label + ": worker thread deferred context did not reuse shared HUD SRV");
 
     nioh::icons::hud::uninstall();
 }

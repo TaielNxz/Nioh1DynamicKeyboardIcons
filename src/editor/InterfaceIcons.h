@@ -135,20 +135,30 @@ int interfaceTile(const EditorPromptHistory& history, std::u16string_view name,
 
 // One-based tile IDs. Zero requests the native graphic for this slot.
 //  0..5:  NORMAL_BULLET, SPECIAL_BULLET, MIDDLE_STANCE, UPPER_STANCE, LOWER_STANCE, SHEATHE
-//  6..7:  DII_MENU_X, DII_MENU_Y
-//  8..11: DII_MENU_LB, DII_MENU_RB, DII_MENU_LT, DII_MENU_RT
+//  6..7:  DII_MENU_X, DII_MENU_Y (suppressed while Controls controller diagram is visible)
+//  8..11: DII_MENU_LB, DII_MENU_RB, DII_MENU_LT, DII_MENU_RT (suppressed on Controls diagram)
 // 12..14: DII_DECIDE (loading/dialogue 68x68), INTERACT (in-world 68x68/48x48), DII_MENU_L3 (700x108)
-using HudTiles = std::array<std::uint8_t, 15>;
+// 15:     DII_KAJI_Y (Blacksmith Menu::KajiTop speech balloon Y, active only while KajiTop is visible)
+struct HudVisibility {
+    bool controllerDiagram = false;
+    bool blacksmith = false;
+};
+
+using HudTiles = std::array<std::uint8_t, 16>;
 template<class Read>
-HudTiles hudTiles(const EditorPromptHistory& history, unsigned profile, const Read& read) {
+HudTiles hudTiles(const EditorPromptHistory& history, unsigned profile, const Read& read,
+                  HudVisibility visibility = {}) {
     constexpr std::u16string_view names[]{
         u"NORMAL_BULLET", u"SPECIAL_BULLET", u"MIDDLE_STANCE", u"UPPER_STANCE",
         u"LOWER_STANCE", u"SHEATHE", u"DII_MENU_X", u"DII_MENU_Y",
         u"DII_MENU_LB", u"DII_MENU_RB", u"DII_MENU_LT", u"DII_MENU_RT",
-        u"DII_DECIDE", u"INTERACT", u"DII_MENU_L3"};
+        u"DII_DECIDE", u"INTERACT", u"DII_MENU_L3", u"DII_MENU_Y"};
     HudTiles result{};
-    for (unsigned i = 0; i < result.size(); ++i)
+    for (unsigned i = 0; i < result.size(); ++i) {
+        if (visibility.controllerDiagram && i >= 6 && i <= 11) continue;
+        if (i == 15 && !visibility.blacksmith) continue;
         result[i] = static_cast<std::uint8_t>(1 + interfaceTile(history, names[i], profile, read));
+    }
     return result;
 }
 }

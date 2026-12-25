@@ -464,8 +464,21 @@ void testHudBindings() {
     rows[3][22].keyboardPrimary[1] = 0x2C; // Z -> tile 40 (1-based: 41)
     rows[3][23].keyboardPrimary[1] = 0x2D; // X -> tile 41 (1-based: 42)
     rows[3][24].keyboardPrimary[1] = 0x2E; // C -> tile 42 (1-based: 43)
-    auto expected = HudTiles{21,22,151,150,149,155,35,151,2,3,41,42,150,32,43};
-    require(hudTiles(history, 1, read) == expected, "Fifteen captured HUD/menu/world bindings");
+    auto expected = HudTiles{21,22,151,150,149,155,35,151,2,3,41,42,150,32,43,0};
+    require(hudTiles(history, 1, read) == expected, "Sixteen captured HUD/menu/world bindings");
+
+    // Controller diagram visibility suppresses slots 6..11 (X/Y/LB/RB/LT/RT).
+    auto suppressed = expected;
+    for (unsigned i = 6; i <= 11; ++i) suppressed[i] = 0;
+    require(hudTiles(history, 1, read, HudVisibility{true, false}) == suppressed,
+            "Controls diagram screen suppresses menu X/Y/LB/RB/LT/RT replacements");
+
+    // Blacksmith visibility activates slot 15 (KajiTop Y speech balloon).
+    auto blacksmith = expected;
+    blacksmith[15] = 151;
+    require(hudTiles(history, 1, read, HudVisibility{false, true}) == blacksmith,
+            "Blacksmith Menu::KajiTop enables slot 15 Y replacement");
+
     rows[1][11].keyboardPrimary[1] = 0x24;
     expected[0] = 35;
     require(hudTiles(history, 1, read) == expected, "Ammo changes independently of stance and menu");
@@ -490,7 +503,7 @@ void testHudBindings() {
     rows[3][21].keyboardPrimary[0] = 0x39;
     rows[3][0].keyboardPrimary[0] = 0x12;
     rows[3][24].keyboardPrimary[0] = 0x2E;
-    require(hudTiles(history, 0, read) == HudTiles{0,0,0,0,0,0,21,0,39,53,0,0,17,0,43}, "Keyboard profile");
+    require(hudTiles(history, 0, read) == HudTiles{0,0,0,0,0,0,21,0,39,53,0,0,17,0,43,0}, "Keyboard profile");
 }
 
 int main() {

@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstring>
+#include <mutex>
 #include <optional>
 #include <string>
 
@@ -50,14 +51,26 @@ inline std::atomic<bool> seenFirstReplaced{};
 inline Read reader{};
 inline OnEvent onEvent{};
 
-// 3DMigoto binds a second reference to our atlas at t70 for the two UI
+// 3DMigoto binds a second reference to our atlas at t70 for the UI
 // shaders only. Replace that reference, leaving the actual atlas untouched.
+// Shared across threads so deferred/worker contexts reuse the immutable 16x1
+// SRV immediately without per-thread misses or flicker.
 struct Table {
+    std::mutex mutex;
     ComPtr<View> marker, view;
     HudTiles tiles{};
     ULONGLONG next{};
 
+    void reset() noexcept {
+        const std::lock_guard lock(mutex);
+        marker.Reset();
+        view.Reset();
+        tiles = {};
+        next = 0;
+    }
+
     View* resolve(View* source, UINT* outWidth = nullptr, UINT* outHeight = nullptr) {
+        const std::lock_guard lock(mutex);
         if (marker.Get() != source) {
             ComPtr<ID3D11Resource> resource;
             ComPtr<ID3D11Texture2D> texture;
@@ -79,7 +92,7 @@ struct Table {
         if (now >= next) {
             const auto values = reader ? reader() : std::nullopt;
             if (values) {
-                next = now + 100;
+                next = now + 50;
                 if (!view || tiles != *values) {
                     ComPtr<ID3D11Device> device;
                     source->GetDevice(&device);
@@ -104,6 +117,11 @@ struct Table {
     }
 };
 
+inline Table& sharedTable() {
+    static auto* const instance = new Table;
+    return *instance;
+}
+
 inline void dispatchBind(std::size_t slotIndex, Context* context, UINT start, UINT count,
                          View* const* views) noexcept {
     const auto forward = originals[slotIndex].load(std::memory_order_acquire);
@@ -127,10 +145,9 @@ inline void dispatchBind(std::size_t slotIndex, Context* context, UINT start, UI
     if (views && count > 0 && count <= D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT &&
         start <= 70 && 70 - start < count && views[70 - start]) {
         try {
-            thread_local Table table;
             auto* const source = views[70 - start];
             UINT width = 0, height = 0;
-            auto* const replacement = table.resolve(source, &width, &height);
+            auto* const replacement = sharedTable().resolve(source, &width, &height);
             const bool replaced = replacement != source;
             if (!seenFirstT70.exchange(true, std::memory_order_relaxed) && onEvent) {
                 onEvent({EventKind::FirstT70, slotIndex, start, count, width, height, replaced});
@@ -255,6 +272,7 @@ inline void uninstall() noexcept {
     seenFirstCall.store(false, std::memory_order_relaxed);
     seenFirstT70.store(false, std::memory_order_relaxed);
     seenFirstReplaced.store(false, std::memory_order_relaxed);
+    sharedTable().reset();
     reader = nullptr;
     onEvent = nullptr;
 }

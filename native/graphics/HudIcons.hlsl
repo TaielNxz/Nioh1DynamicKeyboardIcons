@@ -7,7 +7,7 @@ bool NearRGB(Texture2D<float4> src, int2 p, float3 rgb) {
 float LoadHudTile(int slot) {
     uint cols, rows;
     hudBindings.GetDimensions(cols, rows);
-    if (cols != 15 || rows != 1 || slot < 0 || slot >= 15) return -1.0;
+    if (cols != 16 || rows != 1 || slot < 0 || slot >= 16) return -1.0;
     float tile = round(hudBindings.Load(int3(slot, 0, 0)) * 255.0) - 1.0;
     return (tile >= 0.0 && tile < 155.0) ? tile : -1.0;
 }
@@ -23,6 +23,32 @@ float4 SampleHudAtlas(SamplerState smp, float tile, float2 local) {
     float2 cell = float2(fmod(tile, 16.0), floor(tile / 16.0));
     float2 pixel = cell * 48.0 + clamp(local * 48.0, 0.5, 47.5);
     return editorAtlas.SampleLevel(smp, pixel / float2(768.0, 480.0), 0);
+}
+
+// Uniform-only 48x48 menu sprite matcher (LB/RB/LT/RT + Blacksmith KajiTop Y).
+// Midpoint (140,142,140) on RB(30,22) matches both BC3 (k=3) and BGRA (k=0, ent=1510).
+int MatchUniformMenu48Slot(Texture2D<float4> src) {
+    if (NearRGB(src, int2(13, 25), float3(153, 150, 153)) &&
+        NearRGB(src, int2(18, 24), float3(38, 36, 38)) &&
+        NearRGB(src, int2(29, 23), float3(198, 203, 198)) &&
+        NearRGB(src, int2(33, 23), float3(153, 154, 153))) return 8;
+    if (NearRGB(src, int2(12, 23), float3(123, 123, 123)) &&
+        NearRGB(src, int2(21, 22), float3(206, 207, 206)) &&
+        NearRGB(src, int2(30, 22), float3(140, 142, 140)) &&
+        NearRGB(src, int2(42, 23), float3(24, 24, 24))) return 9;
+    if (NearRGB(src, int2(14, 24), float3(148, 147, 148)) &&
+        NearRGB(src, int2(19, 22), float3(41, 40, 41)) &&
+        NearRGB(src, int2(27, 22), float3(198, 195, 198)) &&
+        NearRGB(src, int2(34, 16), float3(93, 95, 93))) return 10;
+    if (NearRGB(src, int2(12, 20), float3(66, 60, 66)) &&
+        NearRGB(src, int2(28, 19), float3(74, 73, 74)) &&
+        NearRGB(src, int2(35, 16), float3(206, 207, 206)) &&
+        NearRGB(src, int2(20, 17), float3(206, 203, 206))) return 11;
+    if (NearRGB(src, int2(18, 17), float3(239, 223, 107)) &&
+        NearRGB(src, int2(24, 24), float3(231, 219, 107)) &&
+        NearRGB(src, int2(29, 17), float3(231, 219, 107)) &&
+        NearRGB(src, int2(24, 32), float3(214, 199, 99))) return 15;
+    return -1;
 }
 
 bool DrawHud(out float4 color, Texture2D<float4> src, SamplerState smp,
@@ -54,7 +80,8 @@ bool DrawHud(out float4 color, Texture2D<float4> src, SamplerState smp,
         }
         return DrawHudTile(color, src, smp, tile, local, position, mode);
     } else if (w == 48) {
-        // Restrict literal X/Y to the 1080p menu footer; LB/RB/LT/RT match anywhere.
+        // Restrict literal X/Y footer sprite fallback to the 1080p menu footer;
+        // outside the footer, Y maps to slot 15 (Blacksmith Menu::KajiTop only).
         if (position.y >= 971 && position.y < 1021) {
             if (NearRGB(src, int2(18, 17), float3(99, 170, 222)) &&
                 NearRGB(src, int2(18, 32), float3(99, 174, 222)) &&
@@ -66,23 +93,8 @@ bool DrawHud(out float4 color, Texture2D<float4> src, SamplerState smp,
                      NearRGB(src, int2(24, 32), float3(214, 199, 99))) slot = 7;
         }
         if (slot < 0) {
-            if (NearRGB(src, int2(13, 25), float3(153, 150, 153)) &&
-                NearRGB(src, int2(18, 24), float3(38, 36, 38)) &&
-                NearRGB(src, int2(29, 23), float3(198, 203, 198)) &&
-                NearRGB(src, int2(33, 23), float3(153, 154, 153))) slot = 8;
-            else if (NearRGB(src, int2(12, 23), float3(123, 123, 123)) &&
-                     NearRGB(src, int2(21, 22), float3(206, 207, 206)) &&
-                     NearRGB(src, int2(30, 22), float3(148, 152, 148)) &&
-                     NearRGB(src, int2(42, 23), float3(24, 24, 24))) slot = 9;
-            else if (NearRGB(src, int2(14, 24), float3(148, 147, 148)) &&
-                     NearRGB(src, int2(19, 22), float3(41, 40, 41)) &&
-                     NearRGB(src, int2(27, 22), float3(198, 195, 198)) &&
-                     NearRGB(src, int2(34, 16), float3(93, 95, 93))) slot = 10;
-            else if (NearRGB(src, int2(12, 20), float3(66, 60, 66)) &&
-                     NearRGB(src, int2(28, 19), float3(74, 73, 74)) &&
-                     NearRGB(src, int2(35, 16), float3(206, 207, 206)) &&
-                     NearRGB(src, int2(20, 17), float3(206, 203, 206))) slot = 11;
-            else return false;
+            slot = MatchUniformMenu48Slot(src);
+            if (slot < 0) return false;
         }
     } else if (w == 120) {
         bool stance = NearRGB(src, int2(26, 59), float3(132, 182, 222)) &&
@@ -144,12 +156,20 @@ bool DrawHud5050(out float4 color, Texture2D<float4> src, SamplerState smp,
             }
         }
     } else if (w == 48 && h == 48) {
-        // In-world interact small 48x48 red B (ent=60[47], ent=63[2], ent=64[2]).
+        // In-world interact small 48x48 red B (ent=60[47], ent=63[2], ent=64[2]),
+        // plus uniform 48x48 menu sprites (LB/RB/LT/RT and Blacksmith Y) if drawn
+        // through the 2-stage UI blend shader.
+        int slot = -1;
         if (NearRGB(src, int2(17, 14), float3(231, 80, 91)) &&
             NearRGB(src, int2(17, 33), float3(231, 80, 91)) &&
             NearRGB(src, int2(31, 29), float3(173, 60, 68)) &&
             NearRGB(src, int2(30, 18), float3(77, 27, 30))) {
-            float tile = LoadHudTile(13);
+            slot = 13;
+        } else {
+            slot = MatchUniformMenu48Slot(src);
+        }
+        if (slot >= 0) {
+            float tile = LoadHudTile(slot);
             if (tile >= 0.0) {
                 matched = true;
                 color = SampleHudAtlas(smp, tile, uv);
