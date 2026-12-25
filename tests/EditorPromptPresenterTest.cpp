@@ -308,18 +308,31 @@ void testInterfaceIcons() {
     mixed.keyboardPrimary[1] = 0x24;
     auto fields = mixed;
     fields.keyboardPrimary[1] = 0x21;
+    auto key = [](std::uint32_t k1, std::uint32_t k0 = NoKey) {
+        AssignmentFields f{};
+        f.keyboardPrimary[0] = k0;
+        f.keyboardPrimary[1] = k1;
+        return f;
+    };
     auto lookup = [&](unsigned group, unsigned row) -> std::optional<AssignmentFields> {
         if (group == 0 && row == 5) return AssignmentFields{};
         if (group == 0 && row == 6) return fields;
         if (group == 2 && row == 2) return mixed;
         if (group == 3 && row == 0) return fields;
+        if (group == 3 && row == 20) return key(0x02, 0x2A);
+        if (group == 3 && row == 21) return key(0x03, 0x39);
+        if (group == 3 && row == 22) return key(0x2C, 0x1D);
+        if (group == 3 && row == 23) return key(0x2D, 0x1C);
         if (group == 4 && (row == 8 || row == 16 || row == 24)) return mixed;
         return std::nullopt;
     };
-    auto tile = [&](std::u16string_view name, unsigned profile = 1) {
-        return interfaceTile(history, name, profile, lookup);
+    auto tile = [&](std::u16string_view name, unsigned profile = 1, unsigned code = 0) {
+        return interfaceTile(history, name, profile, lookup, code);
     };
-    require(tile(u"INTERACT") == atlas::decode(atlas::symbol(0x21, false).substr(4,6)),
+    auto keyTile = [](unsigned code) {
+        return atlas::decode(atlas::symbol(code, false).substr(4, 6));
+    };
+    require(tile(u"INTERACT") == keyTile(0x21),
             "Interaction should use its assigned sibling");
     require(tile(u"MIDDLE_STANCE") == 34 && tile(u"SQUARE") == -1,
             "Literal buttons must not inherit stance mappings");
@@ -333,12 +346,20 @@ void testInterfaceIcons() {
     fields.keyboardPrimary[1] = NoKey;
     fields.keyboardRequired[1] = NoKey;
     require(tile(u"INTERACT") == 148, "Mouse-only interactions use the mouse tile");
+    require(tile(u"L1", 1, 0) == keyTile(0x02) && tile(u"R1", 1, 0) == keyTile(0x03) &&
+            tile(u"L2", 1, 0) == keyTile(0x2C) && tile(u"R2", 1, 0) == keyTile(0x2D),
+            "Code-0 L1/R1/L2/R2 must resolve to menu tab and page bindings");
+    require(tile(u"L1", 0, 0) == keyTile(0x2A) && tile(u"R1", 0, 0) == keyTile(0x39),
+            "Code-0 L1/R1 must follow active profile");
+    require(tile(u"L1", 1, 8) == -1 && tile(u"R1", 1, 8) == -1 &&
+            tile(u"L2", 1, 8) == -1 && tile(u"R2", 1, 8) == -1,
+            "Code-8 L1/R1/L2/R2 must not inherit menu tab/page mappings");
 }
 
 void testHudBindings() {
     EditorPromptHistory history;
     history.enableIcons();
-    AssignmentFields rows[4][19]{};
+    AssignmentFields rows[4][24]{};
     auto read = [&](unsigned group, unsigned row) { return std::optional{rows[group][row]}; };
     rows[1][11].keyboardPrimary[1] = 0x16;
     rows[1][12].keyboardPrimary[1] = 0x17;
@@ -348,11 +369,20 @@ void testHudBindings() {
     rows[2][6].mouseSelector = 10;
     rows[3][7].keyboardPrimary[1] = 0x24;
     rows[3][6].mouseSelector = 6;
-    auto expected = HudTiles{21,22,151,150,149,155,35,151};
-    require(hudTiles(history, 1, read) == expected, "Eight captured HUD bindings");
+    rows[3][20].keyboardPrimary[1] = 0x02;
+    rows[3][21].keyboardPrimary[1] = 0x03;
+    rows[3][22].keyboardPrimary[1] = 0x2C;
+    rows[3][23].keyboardPrimary[1] = 0x2D;
+    auto expected = HudTiles{21,22,151,150,149,155,35,151,2,3,41,42};
+    require(hudTiles(history, 1, read) == expected, "Twelve captured HUD and menu bindings");
     rows[1][11].keyboardPrimary[1] = 0x24;
     expected[0] = 35;
     require(hudTiles(history, 1, read) == expected, "Ammo changes independently of stance and menu");
+    rows[3][20].keyboardPrimary[1] = 0x04;
+    rows[3][22].keyboardPrimary[1] = 0x2E;
+    expected[8] = 4;
+    expected[10] = 43;
+    require(hudTiles(history, 1, read) == expected, "Menu LB/LT update independently");
     rows[2][2] = {};
     rows[2][13].mouseSelector = 9;
     rows[3][6] = {};
@@ -360,7 +390,9 @@ void testHudBindings() {
     expected[7] = 0;
     require(hudTiles(history, 1, read) == expected, "Sibling fallback and missing binding");
     rows[3][7].keyboardPrimary[0] = 0x16;
-    require(hudTiles(history, 0, read) == HudTiles{0,0,0,0,0,0,21,0}, "Keyboard profile");
+    rows[3][20].keyboardPrimary[0] = 0x2A;
+    rows[3][21].keyboardPrimary[0] = 0x39;
+    require(hudTiles(history, 0, read) == HudTiles{0,0,0,0,0,0,21,0,39,53,0,0}, "Keyboard profile");
 }
 
 int main() {

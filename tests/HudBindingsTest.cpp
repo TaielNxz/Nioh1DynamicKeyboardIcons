@@ -67,8 +67,9 @@ HudTiles readBack8x1(ID3D11Device* device, ID3D11DeviceContext* immediate,
     require(resource && SUCCEEDED(resource.As(&texture)), "Expected Texture2D resource");
     D3D11_TEXTURE2D_DESC desc{};
     texture->GetDesc(&desc);
-    require(desc.Width == 8 && desc.Height == 1 && desc.Format == DXGI_FORMAT_R8_UNORM,
-            "Expected 8x1 R8_UNORM HUD binding texture");
+    require(desc.Width == static_cast<UINT>(HudTiles{}.size()) && desc.Height == 1 &&
+                desc.Format == DXGI_FORMAT_R8_UNORM,
+            "Expected 1D R8_UNORM HUD binding texture");
 
     D3D11_TEXTURE2D_DESC stagingDesc = desc;
     stagingDesc.Usage = D3D11_USAGE_STAGING;

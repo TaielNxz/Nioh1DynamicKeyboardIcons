@@ -22,6 +22,7 @@ using nioh::icons::host::supportedHost;
 
 using DeliverText = std::uint8_t (*)(void*, std::uint32_t, const char16_t*, std::int32_t);
 std::atomic<DeliverText> original{};
+std::atomic<bool> gestureCaptionActive{};
 std::uintptr_t image{};
 nioh::icons::EditorPromptHistory history;
 std::filesystem::path historyFile;
@@ -165,12 +166,59 @@ int resolveInterface(std::u16string_view name, unsigned code) noexcept {
         if (!readGame(image + 0x189F420, settings) || !settings ||
             !readGame(settings + 0xC44, profile) || profile > 1) return -1;
         const std::lock_guard lock(historyMutex);
-        const auto tile = nioh::icons::interfaceTile(history, name, profile, readBindings(settings));
+        const auto tile = nioh::icons::interfaceTile(history, name, profile, readBindings(settings), code);
         traceSymbol(name, code, profile, tile);
         return tile;
     } catch (...) {
         return -1;
     }
+}
+
+std::optional<std::u16string> resolveGestureCaptionReplacement(const char16_t* text,
+                                                               std::int32_t length) {
+    std::array<char16_t, 256> originalText{};
+    if (!text || length < 2 || length > static_cast<std::int32_t>(originalText.size())) {
+        return std::nullopt;
+    }
+    const auto size = static_cast<std::size_t>(length);
+    const std::u16string_view caption(originalText.data(), size - 1);
+    std::uintptr_t manager{}, gesture{}, settings{};
+    std::uint32_t g160{}, g154{}, profile{};
+    if (!readGameBytes(reinterpret_cast<std::uintptr_t>(text), originalText.data(),
+                       size * sizeof(char16_t)) ||
+        originalText[size - 1] != u'\0' || caption.find(u'\0') != std::u16string_view::npos ||
+        !readGame(image + 0x189F400, manager) || !manager ||
+        !readGame(manager + 0x120, gesture) || !gesture ||
+        !readGame(gesture + 0x160, g160) || !readGame(gesture + 0x154, g154) ||
+        !readGame(image + 0x189F420, settings) || !settings ||
+        !readGame(settings + 0xC44, profile) || profile > 1) {
+        return std::nullopt;
+    }
+    const auto action = resolveGesturePromptAction(g160, g154);
+    if (!action) return std::nullopt;
+
+    const auto reader = readBindings(settings);
+    const auto fields = reader(action->group, action->row);
+    if (!fields) return std::nullopt;
+
+    std::optional<std::u16string> formatted;
+    {
+        const std::lock_guard lock(historyMutex);
+        auto snapshot = history;
+        formatted = snapshot.presentRow(
+            {{nioh::icons::Screen::AssignmentEditor, action->group, action->row, profile},
+             11, u"^00~ACTION~", *fields},
+            [&](std::uint32_t sibling) { return reader(action->group, sibling); });
+    }
+    if (!formatted) return std::nullopt;
+    return rewriteGestureCaption(caption, action->token, *formatted);
+}
+
+bool matchesGestureCallerCode() noexcept {
+    constexpr std::array<std::uint8_t, 10> caller{0xBA, 0x3E, 0, 0, 0,
+                                                  0xE8, 0x3B, 0xE8, 0x17, 0};
+    std::array<std::uint8_t, 10> actual{};
+    return readGame(image + gestureCaptionCallerRva - caller.size(), actual) && actual == caller;
 }
 
 bool matchesImageCode() noexcept {
@@ -242,8 +290,11 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
             if (nioh::icons::graphics::install(image, resolveInterface)) {
                 history.enableIcons();
                 atlasActive = true;
+                gestureCaptionActive.store(matchesGestureCallerCode(), std::memory_order_release);
                 interfaceLog.open(path->parent_path() / L"InterfaceSymbols.log");
-                log << "Editor atlas handler active (155 tiles).\n";
+                log << "Editor atlas handler active (155 tiles"
+                    << (gestureCaptionActive.load(std::memory_order_acquire) ? ", gesture captions=on" : "")
+                    << ").\n";
             } else {
                 log << "Editor atlas unavailable. Using text labels.\n";
             }
@@ -281,6 +332,17 @@ extern "C" std::uint8_t DeliverEditorPrompt(void* panel, std::uint32_t control,
             }
         } catch (...) {
             // Keep the input arguments when replacement preparation fails.
+        }
+    } else if (gestureCaptionActive.load(std::memory_order_acquire) &&
+               caller == image + gestureCaptionCallerRva && control == gestureCaptionControl) {
+        try {
+            if (auto replacement = resolveGestureCaptionReplacement(text, length)) {
+                const auto& retained = keepForProcessLifetime(std::move(*replacement));
+                text = retained.c_str();
+                length = static_cast<std::int32_t>(retained.size() + 1);
+            }
+        } catch (...) {
+            // Keep the original gesture caption on error.
         }
     }
     return deliver(panel, control, text, length);

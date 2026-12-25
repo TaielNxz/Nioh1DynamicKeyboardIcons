@@ -58,7 +58,7 @@ inline int handle(void* context, unsigned char code, const char16_t* token) noex
     while (n < 32 && token[n]) ++n;
     if (!n || n == 32) return fallback(context, code, token);
     const std::u16string_view name(token, n);
-    const int editorTile = code == 0 ? atlas::decode(name) : -1;
+    const int editorTile = atlas::decode(name);
     const int tile = editorTile >= 0 ? editorTile : resolveAction(name, code);
     if (tile < 0) return fallback(context, code, token);
     const auto* nativeToken = editorTile >= 0 ? u"SQUARE" : token;

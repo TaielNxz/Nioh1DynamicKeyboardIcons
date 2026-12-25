@@ -42,4 +42,47 @@ int main() {
         std::cerr << "Expected exactly 120 action rows and eight non-action slots.\n";
         return 1;
     }
+
+    // Gesture menu state-to-row routing and caption rewriting.
+    using nioh::icons::editor::resolveGesturePromptAction;
+    using nioh::icons::editor::rewriteGestureCaption;
+    const auto modeSwitch = resolveGesturePromptAction(0, 1);
+    const auto pickGesture = resolveGesturePromptAction(1, 1);
+    const auto swapGesture = resolveGesturePromptAction(1, 0);
+    if (!modeSwitch || modeSwitch->group != 4 || modeSwitch->row != 11 ||
+        modeSwitch->token != u"^08~TRIANGLE~" ||
+        !pickGesture || pickGesture->group != 4 || pickGesture->row != 19 ||
+        pickGesture->token != u"^08~SQUARE~" ||
+        !swapGesture || swapGesture->group != 4 || swapGesture->row != 27 ||
+        swapGesture->token != u"^08~SQUARE~" ||
+        resolveGesturePromptAction(0, 0) || resolveGesturePromptAction(2, 1)) {
+        std::cerr << "Unexpected gesture menu action routing.\n";
+        return 1;
+    }
+
+    const auto rewrittenMode = rewriteGestureCaption(
+        u"^08~DECIDE~GESTO\n^08~TRIANGLE~Cambiar modo\n^08~GESTURE_MENU~^08~CANCEL~CERRAR",
+        modeSwitch->token, u"^00~DII021~");
+    if (!rewrittenMode ||
+        *rewrittenMode !=
+            u"^08~DECIDE~GESTO\n^08~DII021~Cambiar modo\n^08~GESTURE_MENU~^08~CANCEL~CERRAR") {
+        std::cerr << "Unexpected rewritten mode-switch gesture caption.\n";
+        return 1;
+    }
+
+    const auto rewrittenChord = rewriteGestureCaption(
+        u"^08~DECIDE~Coger\n^08~SQUARE~GESTO\n^08~CANCEL~Atrás\n^08~GESTURE_MENU~CERRAR",
+        pickGesture->token, u"^00~DII038~ + ^00~DII034~");
+    if (!rewrittenChord ||
+        *rewrittenChord !=
+            u"^08~DECIDE~Coger\n^08~DII038~ + ^08~DII034~GESTO\n^08~CANCEL~Atrás\n^08~GESTURE_MENU~CERRAR") {
+        std::cerr << "Unexpected rewritten chord gesture caption.\n";
+        return 1;
+    }
+
+    if (rewriteGestureCaption(u"^08~DECIDE~GESTO\n^08~TRIANGLE~Cambiar modo", u"^08~TRIANGLE~", u" ") ||
+        rewriteGestureCaption(u"^08~DECIDE~GESTO\n^08~TRIANGLE~Cambiar modo", u"^08~SQUARE~", u"^00~DII034~")) {
+        std::cerr << "Blank or mismatched gesture captions should remain unchanged.\n";
+        return 1;
+    }
 }
