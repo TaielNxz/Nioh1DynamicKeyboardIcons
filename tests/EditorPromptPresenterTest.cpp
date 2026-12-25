@@ -447,40 +447,50 @@ void testInterfaceIcons() {
 void testHudBindings() {
     EditorPromptHistory history;
     history.enableIcons();
-    AssignmentFields rows[4][24]{};
+    AssignmentFields rows[4][25]{};
     auto read = [&](unsigned group, unsigned row) { return std::optional{rows[group][row]}; };
+    rows[0][5].keyboardPrimary[1] = 0x21; // F -> tile 31 (1-based: 32)
     rows[1][11].keyboardPrimary[1] = 0x16;
     rows[1][12].keyboardPrimary[1] = 0x17;
     rows[2][2].mouseSelector = 6;
     rows[2][1].mouseSelector = 5;
     rows[2][3].mouseSelector = 4;
     rows[2][6].mouseSelector = 10;
+    rows[3][0].mouseSelector = 5; // RMB -> tile 149 (1-based: 150)
     rows[3][7].keyboardPrimary[1] = 0x24;
     rows[3][6].mouseSelector = 6;
-    rows[3][20].keyboardPrimary[1] = 0x02;
-    rows[3][21].keyboardPrimary[1] = 0x03;
-    rows[3][22].keyboardPrimary[1] = 0x2C;
-    rows[3][23].keyboardPrimary[1] = 0x2D;
-    auto expected = HudTiles{21,22,151,150,149,155,35,151,2,3,41,42};
-    require(hudTiles(history, 1, read) == expected, "Twelve captured HUD and menu bindings");
+    rows[3][20].keyboardPrimary[1] = 0x02; // 1 -> tile 1 (1-based: 2)
+    rows[3][21].keyboardPrimary[1] = 0x03; // 2 -> tile 2 (1-based: 3)
+    rows[3][22].keyboardPrimary[1] = 0x2C; // Z -> tile 40 (1-based: 41)
+    rows[3][23].keyboardPrimary[1] = 0x2D; // X -> tile 41 (1-based: 42)
+    rows[3][24].keyboardPrimary[1] = 0x2E; // C -> tile 42 (1-based: 43)
+    auto expected = HudTiles{21,22,151,150,149,155,35,151,2,3,41,42,150,32,43};
+    require(hudTiles(history, 1, read) == expected, "Fifteen captured HUD/menu/world bindings");
     rows[1][11].keyboardPrimary[1] = 0x24;
     expected[0] = 35;
     require(hudTiles(history, 1, read) == expected, "Ammo changes independently of stance and menu");
     rows[3][20].keyboardPrimary[1] = 0x04;
     rows[3][22].keyboardPrimary[1] = 0x2E;
+    rows[3][0].mouseSelector = 4;
     expected[8] = 4;
     expected[10] = 43;
-    require(hudTiles(history, 1, read) == expected, "Menu LB/LT update independently");
+    expected[12] = 149;
+    require(hudTiles(history, 1, read) == expected, "Menu LB/LT and loading DECIDE update independently");
     rows[2][2] = {};
     rows[2][13].mouseSelector = 9;
     rows[3][6] = {};
+    rows[0][5] = {};
+    rows[0][6].keyboardPrimary[1] = 0x12; // E -> tile 16 (1-based: 17)
     expected[2] = 154;
     expected[7] = 0;
+    expected[13] = 17;
     require(hudTiles(history, 1, read) == expected, "Sibling fallback and missing binding");
     rows[3][7].keyboardPrimary[0] = 0x16;
     rows[3][20].keyboardPrimary[0] = 0x2A;
     rows[3][21].keyboardPrimary[0] = 0x39;
-    require(hudTiles(history, 0, read) == HudTiles{0,0,0,0,0,0,21,0,39,53,0,0}, "Keyboard profile");
+    rows[3][0].keyboardPrimary[0] = 0x12;
+    rows[3][24].keyboardPrimary[0] = 0x2E;
+    require(hudTiles(history, 0, read) == HudTiles{0,0,0,0,0,0,21,0,39,53,0,0,17,0,43}, "Keyboard profile");
 }
 
 int main() {

@@ -104,7 +104,8 @@ InterfaceTiles interfaceTiles(const EditorPromptHistory& history, std::u16string
         // Internal HUD / non-text sprite slot aliases
         {u"DII_MENU_X", 3, 7}, {u"DII_MENU_Y", 3, 6},
         {u"DII_MENU_LB", 3, 20}, {u"DII_MENU_RB", 3, 21},
-        {u"DII_MENU_LT", 3, 22}, {u"DII_MENU_RT", 3, 23}
+        {u"DII_MENU_LT", 3, 22}, {u"DII_MENU_RT", 3, 23},
+        {u"DII_DECIDE", 3, 0}, {u"DII_MENU_L3", 3, 24}
     };
     for (const auto& action : actions) {
         if (action.name != name) continue;
@@ -136,13 +137,15 @@ int interfaceTile(const EditorPromptHistory& history, std::u16string_view name,
 //  0..5:  NORMAL_BULLET, SPECIAL_BULLET, MIDDLE_STANCE, UPPER_STANCE, LOWER_STANCE, SHEATHE
 //  6..7:  DII_MENU_X, DII_MENU_Y
 //  8..11: DII_MENU_LB, DII_MENU_RB, DII_MENU_LT, DII_MENU_RT
-using HudTiles = std::array<std::uint8_t, 12>;
+// 12..14: DII_DECIDE (loading/dialogue 68x68), INTERACT (in-world 68x68/48x48), DII_MENU_L3 (700x108)
+using HudTiles = std::array<std::uint8_t, 15>;
 template<class Read>
 HudTiles hudTiles(const EditorPromptHistory& history, unsigned profile, const Read& read) {
     constexpr std::u16string_view names[]{
         u"NORMAL_BULLET", u"SPECIAL_BULLET", u"MIDDLE_STANCE", u"UPPER_STANCE",
         u"LOWER_STANCE", u"SHEATHE", u"DII_MENU_X", u"DII_MENU_Y",
-        u"DII_MENU_LB", u"DII_MENU_RB", u"DII_MENU_LT", u"DII_MENU_RT"};
+        u"DII_MENU_LB", u"DII_MENU_RB", u"DII_MENU_LT", u"DII_MENU_RT",
+        u"DII_DECIDE", u"INTERACT", u"DII_MENU_L3"};
     HudTiles result{};
     for (unsigned i = 0; i < result.size(); ++i)
         result[i] = static_cast<std::uint8_t>(1 + interfaceTile(history, names[i], profile, read));
