@@ -335,8 +335,37 @@ void testInterfaceIcons() {
     require(tile(u"INTERACT") == 148, "Mouse-only interactions use the mouse tile");
 }
 
+void testHudBindings() {
+    EditorPromptHistory history;
+    history.enableIcons();
+    AssignmentFields rows[4][19]{};
+    auto read = [&](unsigned group, unsigned row) { return std::optional{rows[group][row]}; };
+    rows[1][11].keyboardPrimary[1] = 0x16;
+    rows[1][12].keyboardPrimary[1] = 0x17;
+    rows[2][2].mouseSelector = 6;
+    rows[2][1].mouseSelector = 5;
+    rows[2][3].mouseSelector = 4;
+    rows[2][6].mouseSelector = 10;
+    rows[3][7].keyboardPrimary[1] = 0x24;
+    rows[3][6].mouseSelector = 6;
+    auto expected = HudTiles{21,22,151,150,149,155,35,151};
+    require(hudTiles(history, 1, read) == expected, "Eight captured HUD bindings");
+    rows[1][11].keyboardPrimary[1] = 0x24;
+    expected[0] = 35;
+    require(hudTiles(history, 1, read) == expected, "Ammo changes independently of stance and menu");
+    rows[2][2] = {};
+    rows[2][13].mouseSelector = 9;
+    rows[3][6] = {};
+    expected[2] = 154;
+    expected[7] = 0;
+    require(hudTiles(history, 1, read) == expected, "Sibling fallback and missing binding");
+    rows[3][7].keyboardPrimary[0] = 0x16;
+    require(hudTiles(history, 0, read) == HudTiles{0,0,0,0,0,0,21,0}, "Keyboard profile");
+}
+
 int main() {
     try {
+        testHudBindings();
         testInterfaceIcons();
         testActionKeyWithLiveSnapshots();
         testCapturedBindingAndReassignment();

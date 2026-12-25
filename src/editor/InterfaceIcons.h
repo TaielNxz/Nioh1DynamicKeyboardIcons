@@ -21,7 +21,8 @@ int interfaceTile(const EditorPromptHistory& history, std::u16string_view name,
         {u"NORMAL_BULLET",1,11}, {u"SPECIAL_BULLET",1,12},
         {u"STANCE",2,0}, {u"UPPER_STANCE",2,1}, {u"MIDDLE_STANCE",2,2},
         {u"LOWER_STANCE",2,3}, {u"SHEATHE",2,6},
-        {u"DECIDE",3,0}, {u"CANCEL",3,3}
+        {u"DECIDE",3,0}, {u"CANCEL",3,3},
+        {u"DII_MENU_X",3,7}, {u"DII_MENU_Y",3,6}
     };
     for (const auto& action : actions) {
         if (action.name != name) continue;
@@ -38,7 +39,7 @@ int interfaceTile(const EditorPromptHistory& history, std::u16string_view name,
             return atlas::decode(std::u16string_view(*icon).substr(4, 6));
         };
         const int result = resolve(action.group, action.row);
-        if (action.group == 3 && result >= 0) {
+        if (action.group == 3 && action.row <= 3 && result >= 0) {
             const unsigned first = action.row == 0 ? 8 : 12;
             for (unsigned row = first; row <= first + 16; row += 8)
                 if (resolve(4, row) != result) return -1;
@@ -46,5 +47,18 @@ int interfaceTile(const EditorPromptHistory& history, std::u16string_view name,
         return result;
     }
     return -1;
+}
+
+// One-based tile IDs. Zero requests the native graphic for this slot.
+using HudTiles = std::array<std::uint8_t, 8>;
+template<class Read>
+HudTiles hudTiles(const EditorPromptHistory& history, unsigned profile, const Read& read) {
+    constexpr std::u16string_view names[]{
+        u"NORMAL_BULLET", u"SPECIAL_BULLET", u"MIDDLE_STANCE", u"UPPER_STANCE",
+        u"LOWER_STANCE", u"SHEATHE", u"DII_MENU_X", u"DII_MENU_Y"};
+    HudTiles result{};
+    for (unsigned i = 0; i < result.size(); ++i)
+        result[i] = static_cast<std::uint8_t>(1 + interfaceTile(history, names[i], profile, read));
+    return result;
 }
 }

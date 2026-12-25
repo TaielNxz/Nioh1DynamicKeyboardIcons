@@ -3,6 +3,7 @@
 #include "HostIdentity.h"
 #include "editor/EditorPromptPresenter.h"
 #include "editor/InterfaceIcons.h"
+#include "HudBindings.h"
 
 #include <MinHook.h>
 #include <array>
@@ -110,6 +111,28 @@ void traceSymbol(std::u16string_view name, unsigned code, unsigned profile, int 
     interfaceLog << " tile=" << tile << std::endl;
 }
 
+auto readBindings(std::uintptr_t settings) {
+    return [settings](unsigned group, unsigned row) -> std::optional<nioh::icons::AssignmentFields> {
+        constexpr unsigned offsets[]{0xC84,0xF84,0x11C4,0x14C4,0x1944};
+        constexpr unsigned sizes[]{22,14,19,33,32};
+        if (group >= 5 || row >= sizes[group]) return std::nullopt;
+        std::array<std::uint32_t, 6> record{};
+        if (!readGame(settings + offsets[group] + row * sizeof(record), record))
+            return std::nullopt;
+        return nioh::icons::decodeEditorAssignment(record);
+    };
+}
+
+std::optional<nioh::icons::HudTiles> currentHud() {
+    std::unique_lock lock(historyMutex, std::try_to_lock);
+    if (!lock) return std::nullopt;
+    std::uintptr_t settings{};
+    std::uint32_t profile{};
+    if (!readGame(image + 0x189F420, settings) || !settings ||
+        !readGame(settings + 0xC44, profile) || profile > 1) return nioh::icons::HudTiles{};
+    return nioh::icons::hudTiles(history, profile, readBindings(settings));
+}
+
 int resolveInterface(std::u16string_view name, unsigned code) noexcept {
     try {
         std::uintptr_t settings{};
@@ -117,16 +140,7 @@ int resolveInterface(std::u16string_view name, unsigned code) noexcept {
         if (!readGame(image + 0x189F420, settings) || !settings ||
             !readGame(settings + 0xC44, profile) || profile > 1) return -1;
         const std::lock_guard lock(historyMutex);
-        const auto tile = nioh::icons::interfaceTile(history, name, profile,
-            [&](unsigned group, unsigned row) -> std::optional<nioh::icons::AssignmentFields> {
-                constexpr unsigned offsets[]{0xC84,0xF84,0x11C4,0x14C4,0x1944};
-                constexpr unsigned sizes[]{22,14,19,33,32};
-                if (group >= 5 || row >= sizes[group]) return std::nullopt;
-                std::array<std::uint32_t, 6> record{};
-                if (!readGame(settings + offsets[group] + row * sizeof(record), record))
-                    return std::nullopt;
-                return nioh::icons::decodeEditorAssignment(record);
-            });
+        const auto tile = nioh::icons::interfaceTile(history, name, profile, readBindings(settings));
         traceSymbol(name, code, profile, tile);
         return tile;
     } catch (...) {
@@ -196,11 +210,13 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
             return 0;
         }
         historyFile = path->parent_path() / L"EditorIconHistory.txt";
+        bool atlasActive = false;
         {
             const std::lock_guard lock(historyMutex);
             if (!install(static_cast<HMODULE>(module), log)) return 1;
             if (nioh::icons::graphics::install(image, resolveInterface)) {
                 history.enableIcons();
+                atlasActive = true;
                 interfaceLog.open(path->parent_path() / L"InterfaceSymbols.log");
                 log << "Editor atlas handler active (155 tiles).\n";
             } else {
@@ -208,6 +224,8 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
             }
             history.load(historyFile);
         }
+        if (atlasActive)
+            log << "Dynamic HUD bridge: " << (nioh::icons::hud::install(currentHud) ? "ready" : "unavailable") << '\n';
         log << "Editor integration active for the five action groups.\n";
         return 0;
     } catch (...) {

@@ -25,7 +25,7 @@ Branch: development | Delivery: local work-unit commits | Tests: CMake/CTest (C+
 
 - [x] T6 (S7-S8, inline, one presenter behavior) CTest and local DLL test. Risk item 5 for installation.
 
-- [ ] T7 (S9-S10, inline) Persist display choice and resolve empty variants in the same presentation path. Risk items 4/5. CTest and restart probe.
+- [x] T7 (S9-S10, inline) Persist display choice and resolve empty variants in the same presentation path. Risk items 4/5. CTest and restart probe.
 
 ## Log
 - L1 (user request): "Perfecto, continua con la segunda etapa."
@@ -65,3 +65,4 @@ Branch: development | Delivery: local work-unit commits | Tests: CMake/CTest (C+
 - L23: Funciona perfecto. Ahora quisiera que se guarde la última asignación de cada acción para que al cerrar y volver a abrir el juego se siga mostrando el icono correcto. Adicionalmente quisiera que si hay teclas asignadas, por ejemplo en Equivar y pero ninguna en Esquivar (2) se muestren Iconos en ambas entradas, sin importar que la entrada 2 no tenga tecla asignada, ya que ambas entradas son la misma accion.
 - L24: T6 confirmed. Estimate 230 lines. Keep one unit because both changes share row history and native delivery. Assume own binding first, then first assigned sibling in catalog order.
 - L25: New test first failed to compile without the history and variant APIs. Focused and complete tests passed (9/9). Independent probe passed 12,727 assertions across 31 families and restart scenarios, 12 baseline cases unchanged. Ready for installation.
+- L26: Installed b0bb851 (medium, under_budget), SHA256 prefix 97632BB7, verified backup C3CF388D in build-configurator/editor-b0bb851-rollback. Pending manual restart and visual acceptance.
