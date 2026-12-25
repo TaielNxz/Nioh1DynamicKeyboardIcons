@@ -321,7 +321,9 @@ void testInterfaceIcons() {
         if (group == 0 && row == 3) return key(0x39); // Space
         if (group == 0 && row == 5) return AssignmentFields{};
         if (group == 0 && row == 6) return fields;
+        if (group == 0 && row == 7) return key(0x11); // W (Avanzar / DII_MOVE_FORWARD)
         if (group == 0 && row == 18) return key(0x2A); // LShift
+        if (group == 0 && row == 19) return key(0x14); // T (Arma viva / DII_LIVING_WEAPON)
         if (group == 0 && row == 20) return key(0x01); // Esc (STATUS_MENU / SUPPORT)
         if (group == 1 && row == 3) return key(0x23); // H
         if (group == 1 && row == 4) return key(0x27); // ;
@@ -417,8 +419,10 @@ void testInterfaceIcons() {
             tile(u"CROSS", 1, 8) == keyTile(0x39) &&
             tile(u"CROSS", 1, 0) == -1 &&
             tile(u"DASH", 1, 8) == keyTile(0x39) &&
+            tile(u"DII_MOVE_FORWARD", 1, 8) == keyTile(0x11) &&
+            tile(u"DII_LIVING_WEAPON", 1, 8) == keyTile(0x14) &&
             tile(u"LIGHT_ATTACK_S", 1, 0) == -1,
-            "Skill-list tokens and code-8 CROSS resolve cleanly");
+            "Skill-list tokens, code-8 CROSS, Move Forward, and Living Weapon resolve cleanly");
 
     // Paired directional tokens emit 2 tiles (or 1 when deduplicated).
     const auto udMenu = tiles(u"UP_DOWN", 1, 0);

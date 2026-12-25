@@ -21,7 +21,9 @@ using nioh::icons::host::modulePath;
 using nioh::icons::host::supportedHost;
 
 using DeliverText = std::uint8_t (*)(void*, std::uint32_t, const char16_t*, std::int32_t);
+using SetPaneText = void (*)(void*, const char16_t*, std::int32_t);
 std::atomic<DeliverText> original{};
+std::atomic<SetPaneText> originalSetPaneText{};
 std::atomic<bool> gestureCaptionActive{};
 std::uintptr_t image{};
 nioh::icons::EditorPromptHistory history;
@@ -221,6 +223,104 @@ nioh::icons::InterfaceTiles resolveInterface(std::u16string_view name, unsigned 
     }
 }
 
+struct RewrittenDeliveryText {
+    std::u16string text;
+    std::int32_t length{};
+};
+
+std::optional<RewrittenDeliveryText> resolveCompoundPromptReplacement(
+    const char16_t* text, std::int32_t length) {
+    if (!text) return std::nullopt;
+    constexpr std::size_t maxUnits = 2048;
+    std::array<char16_t, maxUnits> buffer{};
+    std::size_t copyUnits = 0;
+    bool hadExplicitNull = false;
+    if (length > 0) {
+        if (static_cast<std::size_t>(length) > maxUnits) return std::nullopt;
+        copyUnits = static_cast<std::size_t>(length);
+        if (!readGameBytes(reinterpret_cast<std::uintptr_t>(text), buffer.data(),
+                           copyUnits * sizeof(char16_t))) {
+            return std::nullopt;
+        }
+        std::size_t actualLen = 0;
+        while (actualLen < copyUnits && buffer[actualLen] != u'\0') ++actualLen;
+        hadExplicitNull = actualLen < copyUnits;
+        copyUnits = actualLen;
+    } else {
+        // Null-terminated delivery (CTextBoxPane::CopyText scans until NUL when length <= 0).
+        // Read in small chunks so we never cross into an unmapped page past NUL.
+        constexpr std::size_t chunkUnits = 32;
+        bool foundNull = false;
+        while (copyUnits < maxUnits && !foundNull) {
+            const std::size_t step = (maxUnits - copyUnits < chunkUnits) ? (maxUnits - copyUnits) : chunkUnits;
+            std::size_t readable = step;
+            while (readable > 0 &&
+                   !readGameBytes(reinterpret_cast<std::uintptr_t>(text + copyUnits),
+                                  buffer.data() + copyUnits, readable * sizeof(char16_t))) {
+                readable /= 2;
+            }
+            if (readable == 0) return std::nullopt;
+            for (std::size_t i = 0; i < readable; ++i) {
+                if (buffer[copyUnits + i] == u'\0') {
+                    copyUnits += i;
+                    foundNull = true;
+                    break;
+                }
+            }
+            if (!foundNull) copyUnits += readable;
+        }
+        if (!foundNull) return std::nullopt;
+    }
+    const std::u16string_view view(buffer.data(), copyUnits);
+    auto rewritten = rewriteCompoundPrompts(view);
+    if (!rewritten) return std::nullopt;
+    const std::int32_t newLength =
+        length <= 0 ? 0 : static_cast<std::int32_t>(rewritten->size() + (hadExplicitNull ? 1 : 0));
+    return RewrittenDeliveryText{std::move(*rewritten), newLength};
+}
+
+// Intercepts ktgl::scl::CTextBoxPane::SetText (0x53D5C0, vtable +0xD8), the
+// single text sink reached by DeliverTextById (0xDDAEE0), DeliverTextLiteral
+// (0xDDAF90), DeliverByPaneName (0xDDB140), and direct virtual calls.
+// CTextBoxPane::SetText copies the UTF-16 buffer immediately via 0x53B070, so
+// the rewritten temporary does not need process-lifetime retention.
+void setPaneTextHook(void* pane, const char16_t* text, std::int32_t length) noexcept {
+    const auto setText = originalSetPaneText.load(std::memory_order_acquire);
+    if (text) {
+        try {
+            if (auto replacement = resolveCompoundPromptReplacement(text, length)) {
+                setText(pane, replacement->text.c_str(), replacement->length);
+                return;
+            }
+        } catch (...) {
+            // Fall through to the original text on error.
+        }
+    }
+    setText(pane, text, length);
+}
+
+bool matchesTextBoxSetTextCode() noexcept {
+    constexpr std::array<std::uint8_t, 16> entry{
+        0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B,
+        0xD9, 0x48, 0x3B, 0x91, 0x50, 0x01, 0x00, 0x00};
+    std::array<std::uint8_t, 16> actual{};
+    return readGame(image + textBoxSetTextRva, actual) && actual == entry;
+}
+
+bool installTextBoxSetTextHook() noexcept {
+    if (!image || !matchesTextBoxSetTextCode()) return false;
+    auto* target = reinterpret_cast<void*>(image + textBoxSetTextRva);
+    void* trampoline = nullptr;
+    if (MH_CreateHook(target, reinterpret_cast<void*>(&setPaneTextHook), &trampoline) != MH_OK) {
+        return false;
+    }
+    originalSetPaneText.store(reinterpret_cast<SetPaneText>(trampoline), std::memory_order_release);
+    if (MH_EnableHook(target) == MH_OK) return true;
+    originalSetPaneText.store(nullptr, std::memory_order_release);
+    MH_RemoveHook(target);
+    return false;
+}
+
 std::optional<std::u16string> resolveGestureCaptionReplacement(const char16_t* text,
                                                                std::int32_t length) {
     std::array<char16_t, 256> originalText{};
@@ -338,9 +438,11 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
                 history.enableIcons();
                 atlasActive = true;
                 gestureCaptionActive.store(matchesGestureCallerCode(), std::memory_order_release);
+                const bool compoundPromptsActive = installTextBoxSetTextHook();
                 interfaceLog.open(path->parent_path() / L"InterfaceSymbols.log");
                 log << "Editor atlas handler active (155 tiles"
                     << (gestureCaptionActive.load(std::memory_order_acquire) ? ", gesture captions=on" : "")
+                    << (compoundPromptsActive ? ", compound prompts=on" : "")
                     << ").\n";
             } else {
                 log << "Editor atlas unavailable. Using text labels.\n";

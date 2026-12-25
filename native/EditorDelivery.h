@@ -8,6 +8,7 @@
 
 namespace nioh::icons::editor {
 inline constexpr std::uintptr_t deliverTextRva = 0xDDAF90;
+inline constexpr std::uintptr_t textBoxSetTextRva = 0x53D5C0;
 inline constexpr std::uintptr_t symbolCallerRva = 0xBCF219;
 inline constexpr std::uintptr_t gestureCaptionCallerRva = 0xC5C755;
 inline constexpr std::uint32_t gestureCaptionControl = 0x3E;
@@ -62,6 +63,68 @@ inline std::optional<std::u16string> rewriteGestureCaption(
     }
     result.append(caption.substr(cursor));
     return result;
+}
+
+// Disambiguates compound ^08~ combat/skill/tutorial prompts inside
+// CTextBoxPane::SetText (0x53D5C0) before Nioh's text parser splits individual
+// tokens (e.g., STANCE+CIRCLE -> SHEATHE, STANCE+CROSS -> LOWER_STANCE,
+// LEFT_STICK+UP_ARROW_S -> Move Forward, CIRCLE+HARD_ATTACK -> Living Weapon).
+// Leaves unrelated or non-^08~ strings untouched.
+inline std::optional<std::u16string> rewriteCompoundPrompts(std::u16string_view text) {
+    if (text.find(u"^08~") == std::u16string_view::npos) return std::nullopt;
+
+    std::u16string out(text);
+    bool changed = false;
+    const auto replaceAll = [&](std::u16string_view from, std::u16string_view to) {
+        std::size_t pos = 0;
+        while ((pos = out.find(from, pos)) != std::u16string::npos) {
+            out.replace(pos, from.size(), to);
+            pos += to.size();
+            changed = true;
+        }
+    };
+
+    // Forward movement compound in low-stance combo enders (e.g. Heaven Flash):
+    // ^08~LEFT_STICK~^08~UP_ARROW_S~ / ^08~LEFT_STICK_S~^08~UP_ARROW_S~ -> Move Forward (0/7).
+    replaceAll(u"^08~LEFT_STICK~^08~UP_ARROW_S~", u"^08~DII_MOVE_FORWARD~");
+    replaceAll(u"^08~LEFT_STICK_S~^08~UP_ARROW_S~", u"^08~DII_MOVE_FORWARD~");
+
+    // Hold Stance + Sheathe skill commands (Iai Quickdraw, Sign of the Cross, Night Rain):
+    if (out.find(u"^08~STANCE_S~") != std::u16string::npos) {
+        replaceAll(u"^08~CIRCLE_S~", u"^08~SHEATHE~");
+    }
+
+    // Stance change & Sheathe instructions containing ^08~STANCE~:
+    if (out.find(u"^08~STANCE~") != std::u16string::npos) {
+        replaceAll(u"^08~TRIANGLE~", u"^08~UPPER_STANCE~");
+        replaceAll(u"^08~SQUARE~", u"^08~MIDDLE_STANCE~");
+        replaceAll(u"^08~CROSS~", u"^08~LOWER_STANCE~");
+        replaceAll(u"^08~CIRCLE~", u"^08~SHEATHE~");
+    }
+
+    // Living Weapon / Guardian Spirit Skill: ^08~CIRCLE~ + ^08~HARD_ATTACK~ (ASCII '+' or fullwidth '＋').
+    constexpr std::u16string_view circleTok = u"^08~CIRCLE~";
+    constexpr std::u16string_view hardTok = u"^08~HARD_ATTACK~";
+    constexpr std::u16string_view livingTok = u"^08~DII_LIVING_WEAPON~";
+    std::size_t searchPos = 0;
+    while ((searchPos = out.find(circleTok, searchPos)) != std::u16string::npos) {
+        std::size_t p = searchPos + circleTok.size();
+        while (p < out.size() && out[p] == u' ') ++p;
+        if (p < out.size() && (out[p] == u'+' || out[p] == u'\uFF0B')) {
+            ++p;
+            while (p < out.size() && out[p] == u' ') ++p;
+            if (p + hardTok.size() <= out.size() &&
+                std::u16string_view(out).substr(p, hardTok.size()) == hardTok) {
+                out.replace(searchPos, p + hardTok.size() - searchPos, livingTok);
+                searchPos += livingTok.size();
+                changed = true;
+                continue;
+            }
+        }
+        searchPos += circleTok.size();
+    }
+
+    return changed ? std::optional<std::u16string>(std::move(out)) : std::nullopt;
 }
 
 inline std::optional<EditorDelivery> resolveEditorDelivery(

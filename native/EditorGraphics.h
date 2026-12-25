@@ -60,15 +60,18 @@ inline int handle(void* context, unsigned char code, const char16_t* token) noex
     if (!n || n == 32) return fallback(context, code, token);
     const std::u16string_view name(token, n);
     const int editorTile = atlas::decode(name);
+    const auto* nativeToken = token;
+    if (editorTile >= 0) nativeToken = u"SQUARE";
+    else if (name == u"DII_MOVE_FORWARD") nativeToken = u"LEFT_STICK";
+    else if (name == u"DII_LIVING_WEAPON") nativeToken = u"CIRCLE";
     const InterfaceTiles resolved = editorTile >= 0
         ? InterfaceTiles{{editorTile, -1}, 1}
         : resolveAction(name, code);
     if (resolved.count == 0 || resolved.count > resolved.tiles.size())
-        return fallback(context, code, token);
+        return fallback(context, code, nativeToken);
     for (unsigned i = 0; i < resolved.count; ++i)
         if (resolved.tiles[i] < 0 || resolved.tiles[i] >= 155)
-            return fallback(context, code, token);
-    const auto* nativeToken = editorTile >= 0 ? u"SQUARE" : token;
+            return fallback(context, code, nativeToken);
 
     // Reuse the ordinary inline symbol's resource binding and layout scale.
     // Only our callback supplies atlas UVs. No game textures are modified.

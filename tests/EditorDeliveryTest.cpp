@@ -85,4 +85,52 @@ int main() {
         std::cerr << "Blank or mismatched gesture captions should remain unchanged.\n";
         return 1;
     }
+
+    // Compound ^08~ combat/skill/tutorial prompt disambiguation (hooked at CTextBoxPane::SetText 0x53D5C0).
+    static_assert(nioh::icons::editor::textBoxSetTextRva == 0x53D5C0);
+    using nioh::icons::editor::rewriteCompoundPrompts;
+    const auto iai = rewriteCompoundPrompts(u"MANTENER ^08~STANCE_S~ + ^08~CIRCLE_S~");
+    if (!iai || *iai != u"MANTENER ^08~STANCE_S~ + ^08~SHEATHE~") {
+        std::cerr << "Expected Iai STANCE_S+CIRCLE_S to rewrite CIRCLE_S to SHEATHE.\n";
+        return 1;
+    }
+    const auto iaiCompact = rewriteCompoundPrompts(u"MANTENER ^08~STANCE_S~+^08~CIRCLE_S~");
+    if (!iaiCompact || *iaiCompact != u"MANTENER ^08~STANCE_S~+^08~SHEATHE~") {
+        std::cerr << "Expected compact STANCE_S+CIRCLE_S to rewrite CIRCLE_S to SHEATHE.\n";
+        return 1;
+    }
+    const auto heavenLearn = rewriteCompoundPrompts(
+        u"^08~LEFT_STICK~^08~UP_ARROW_S~ + ^08~CROSS~ AL FINAL DE UN COMBO");
+    if (!heavenLearn || *heavenLearn != u"^08~DII_MOVE_FORWARD~ + ^08~CROSS~ AL FINAL DE UN COMBO") {
+        std::cerr << "Expected Heaven Flash learn command to rewrite LEFT_STICK+UP_ARROW_S.\n";
+        return 1;
+    }
+    const auto heavenCustom = rewriteCompoundPrompts(
+        u"^08~LEFT_STICK_S~^08~UP_ARROW_S~ + ^08~CROSS_S~ AL FINAL DE UN COMBO");
+    if (!heavenCustom || *heavenCustom != u"^08~DII_MOVE_FORWARD~ + ^08~CROSS_S~ AL FINAL DE UN COMBO") {
+        std::cerr << "Expected Heaven Flash custom command to rewrite LEFT_STICK_S+UP_ARROW_S.\n";
+        return 1;
+    }
+    const auto stanceTut = rewriteCompoundPrompts(
+        u"^08~STANCE~+^08~TRIANGLE~ / ^08~SQUARE~ / ^08~CROSS~ / ^08~CIRCLE~");
+    if (!stanceTut ||
+        *stanceTut != u"^08~STANCE~+^08~UPPER_STANCE~ / ^08~MIDDLE_STANCE~ / ^08~LOWER_STANCE~ / ^08~SHEATHE~") {
+        std::cerr << "Expected STANCE tutorial tokens to rewrite to semantic stance/sheathe names.\n";
+        return 1;
+    }
+    const auto lwAscii = rewriteCompoundPrompts(u"^08~CIRCLE~+^08~HARD_ATTACK~ con el indicador lleno");
+    const auto lwSpaced = rewriteCompoundPrompts(u"Pulsa ^08~CIRCLE~ + ^08~HARD_ATTACK~");
+    const auto lwFullwidth = rewriteCompoundPrompts(u"^08~CIRCLE~\uFF0B^08~HARD_ATTACK~");
+    if (!lwAscii || *lwAscii != u"^08~DII_LIVING_WEAPON~ con el indicador lleno" ||
+        !lwSpaced || *lwSpaced != u"Pulsa ^08~DII_LIVING_WEAPON~" ||
+        !lwFullwidth || *lwFullwidth != u"^08~DII_LIVING_WEAPON~") {
+        std::cerr << "Expected Living Weapon CIRCLE+HARD_ATTACK compounds to rewrite.\n";
+        return 1;
+    }
+    if (rewriteCompoundPrompts(u"^08~LEFT_STICK_S~ MEDIO GIRO + ^08~HARD_ATTACK_S~") ||
+        rewriteCompoundPrompts(u"MANTÉN ^08~CROSS~ EN PROTECCIÓN") ||
+        rewriteCompoundPrompts(u"^00~STANCE~ + ^00~CIRCLE~")) {
+        std::cerr << "Half-circle, plain CROSS, and code-0 prompts must remain unchanged.\n";
+        return 1;
+    }
 }

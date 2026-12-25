@@ -72,10 +72,10 @@ InterfaceTiles interfaceTiles(const EditorPromptHistory& history, std::u16string
     static constexpr Action actions[]{
         // Group 0: Actions
         {u"LIGHT_ATTACK", 0, 0}, {u"HARD_ATTACK", 0, 1}, {u"DASH", 0, 2, Scope::Any, 3},
-        {u"INTERACT", 0, 5},
+        {u"INTERACT", 0, 5}, {u"DII_MOVE_FORWARD", 0, 7},
         {u"SHORTCUT_1", 0, 12}, {u"SHORTCUT_2", 0, 13},
         {u"SHORTCUT_3", 0, 14}, {u"SHORTCUT_4", 0, 15}, {u"CHANGE_SHORTCUT", 0, 16},
-        {u"GUARD", 0, 18},
+        {u"GUARD", 0, 18}, {u"DII_LIVING_WEAPON", 0, 19},
         {u"STATUS_MENU", 0, 20}, {u"GESTURE_MENU", 0, 21},
         {u"SUPPORT", 0, 20, Scope::Code0},
         // Group 1: Camera / Ranged
@@ -87,7 +87,8 @@ InterfaceTiles interfaceTiles(const EditorPromptHistory& history, std::u16string
         {u"STANCE", 2, 0}, {u"UPPER_STANCE", 2, 1}, {u"MIDDLE_STANCE", 2, 2},
         {u"LOWER_STANCE", 2, 3}, {u"SHEATHE", 2, 6},
         {u"R1", 2, 0, Scope::Code8},
-        // Skill-list / combat variants (code 8 only)
+        // Skill-list / combat variants (code 8 only; stance-change CROSS is
+        // rewritten to LOWER_STANCE before tag parsing so code-8 CROSS is Dodge).
         {u"STANCE_S", 2, 0, Scope::Code8}, {u"LIGHT_ATTACK_S", 0, 0, Scope::Code8},
         {u"HARD_ATTACK_S", 0, 1, Scope::Code8}, {u"GUARD_S", 0, 18, Scope::Code8},
         {u"CROSS_S", 0, 2, Scope::Code8, 3}, {u"CROSS", 0, 2, Scope::Code8, 3},
