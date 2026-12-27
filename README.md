@@ -133,3 +133,11 @@ The local 1.24.08 graphics test pairs the editor DLL with the existing 3DMigoto 
 The DLL emits private DII000–DII154 inline names on recognized editor rows. Each uses the panel's own layout and clipping. The game supplies a normal symbol binding and the custom quad uses reserved UV ranges to address the atlas. Ordinary UVs follow the original shader. The renderer can display extended assignments that are already present. It does not unlock controls.
 
 Check EditorIntegration.log for atlas activation. Missing local graphics prerequisites leave the editor in text mode. The log names the missing prerequisite. The DLL does not check the `5050ec8dea4505b4` files, which only affect some in-world and loading prompts. Activation does not confirm that the GPU loaded the shaders. Verify a single key, a mouse button, a combination, reassignment and scrolling in game. Then check menus, stance and ammunition prompts, interactions and dialogue. The controller diagram and controls table must keep their controller icons. To return to text mode, restore the previous DLL and preview files with Nioh closed. Keep EditorIconHistory.txt.
+
+## License
+
+The source code, shaders, tests, build files and project documentation are available under the [MIT License](LICENSE), copyright (c) 2026 Taiel Alen Nunes.
+
+The MIT License does not cover the contents of `assets/icons/`, including the images, atlases and catalog. No license is granted for them.
+
+The experimental editor module links MinHook, which has its own BSD license. The build copies `MinHook-LICENSE.txt` beside the DLL. Include that file and `LICENSE` when distributing the module.

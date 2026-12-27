@@ -11,3 +11,7 @@ Each entry links to an outlined SVG with a 48-unit viewBox, plus transparent PNG
 ## Reading the symbols
 
 LEFT and RIGHT distinguish modifier keys. NUM marks keypad keys. Mouse movement uses one arrow and wheel scrolling uses two chevrons. The center button lights up for a wheel click. X1 and X2 show both a side highlight and their identifier. Compose required modifiers from the individual symbols at display time.
+
+## License
+
+The contents of this directory are not covered by the MIT License of the project. Taiel Alen Nunes generated the icons with Codex. No license is granted for them.
