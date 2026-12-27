@@ -43,13 +43,52 @@ The export preserves the imported profile and includes a record for each action 
 
 ## Build and test
 
-From a C++17 development environment with CMake and a C++ compiler:
+### Reference Release build
+
+Open an **x64 MSVC developer shell** at the repository root with CMake, CTest and Ninja available (declared CMake minimum 3.20). The [local presets](CMakePresets.json) select Ninja and MSVC's `cl` for a C++17 Release build. Ninja runs the compiler from the shell. The MSVC environment determines the target architecture, so the preset name alone does not guarantee x64.
+
+The pilot builds `AssignmentResolverTest`, `EditorPromptPresenterTest` and `Nioh1IconConfigurator`. CTest runs the two test executables and `IconConfiguratorTest`, a script that exercises the configurator. Both optional DLLs are disabled in this profile.
+
+For the [configurator examples](#external-configurator), set `$configurator` to the executable in the chosen build directory. With the default Ninja preset, use `.\build\release-base\Nioh1IconConfigurator.exe`.
+
+**Clean build.** Use these commands only if `build/release-base` does not exist. Configure with `release-base`, then build and test with `release-pilot`. Stop on any error. Check the inventory and confirm all three selected names before building. Check the executable and script paths again before running the tests.
+
+```powershell
+cmake --preset release-base
+ctest --test-dir build/release-base --show-only=json-v1
+ctest --preset release-pilot --show-only=json-v1
+cmake --build --preset release-pilot --verbose
+ctest --preset release-pilot --show-only=json-v1
+ctest --preset release-pilot
+```
+
+**Existing build or historical results.** Preserve the entire original directory. Choose an unused path below and apply the same checks. Both `release-pilot` presets still point to `build/release-base` after a configure with `-B`, so use the new path explicitly for every subsequent command.
+
+```powershell
+$out = 'build/repeat-01'
+if (Test-Path -LiteralPath $out) { throw 'Choose an unused build directory.' }
+$filter = '^(AssignmentResolverTest|EditorPromptPresenterTest|IconConfiguratorTest)$'
+cmake --preset release-base -B $out
+ctest --test-dir $out --show-only=json-v1
+ctest --test-dir $out --show-only=json-v1 -R $filter
+cmake --build $out --target AssignmentResolverTest EditorPromptPresenterTest Nioh1IconConfigurator --verbose
+ctest --test-dir $out --show-only=json-v1 -R $filter
+ctest --test-dir $out -R $filter --no-tests=error --output-on-failure
+```
+
+The pilot is a repeatable subset. For other changes, build the affected targets and select the relevant tests from the inventory.
+
+### Generic build
+
+For a separate C++17 build with CMake's default generator, use a fresh directory such as `build-generic`. This builds the default targets and runs all tests registered for that configuration. The compiler, output layout and test selection can differ from the reference. With single-configuration generators such as Ninja, choose Release at configure time. Multi-configuration generators use `--config Release` and `-C Release` at build and test time.
 
 ```sh
-cmake -S . -B build -DBUILD_TESTING=ON
-cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
+cmake -S . -B build-generic -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build-generic --config Release
+ctest --test-dir build-generic -C Release --output-on-failure
 ```
+
+For the optional [diagnostic DLL](#diagnostic-module) or [experimental live editor DLL](#experimental-live-editor-module), use separate, unused build directories and x64 MSVC. The editor also requires local MinHook sources. These configurations have additional tests and prerequisites.
 
 The test fixture records the numeric assignment fields and prompt shapes of all 120 rows from the workspace research snapshot (December 23, 2026). It is used to exercise both profiles and is independent of the installed game and ExtendedInput. The editor presenter test also covers the vanilla keyboard label catalog, supported mouse buttons, context guards, changes of assignment and optional capabilities.
 
