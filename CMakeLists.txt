@@ -68,6 +68,8 @@ if(BUILD_TESTING)
         add_executable(EditorDeliveryRelayTest tests/EditorDeliveryRelayTest.cpp
             tests/EditorDeliveryRelayCaller.asm native/EditorDeliveryRelay.asm)
         target_compile_features(EditorDeliveryRelayTest PRIVATE cxx_std_17)
+        target_compile_options(EditorDeliveryRelayTest PRIVATE
+            $<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8>)
         add_test(NAME EditorDeliveryRelayTest COMMAND EditorDeliveryRelayTest)
 
         add_executable(HudBindingsTest tests/HudBindingsTest.cpp native/HostIdentity.cpp)
@@ -81,7 +83,7 @@ if(BUILD_TESTING)
     target_include_directories(EditorDeliveryTest PRIVATE native)
     target_link_libraries(EditorDeliveryTest PRIVATE DynamicInputIconsCore)
     target_compile_options(EditorDeliveryTest PRIVATE
-        "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/W4;/permissive->")
+        "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/W4;/permissive-;/utf-8>")
     add_test(NAME EditorDeliveryTest COMMAND EditorDeliveryTest)
 
     add_test(NAME IconConfiguratorTest
