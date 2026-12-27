@@ -233,11 +233,11 @@ int wmain(int argc, wchar_t** argv) {
 int main(int argc, char** argv) {
     const auto argument = [argv](int index) { return std::string(argv[index]); };
 #endif
-    if (argc == 2 && argument(1) == "--help") {
-        std::cout << Help;
-        return 0;
-    }
     try {
+        if (argc == 2 && argument(1) == "--help") {
+            std::cout << Help;
+            return 0;
+        }
         Configuration config;
         int index = 1;
         if (argc > 2 && argument(index) == "--import") {
