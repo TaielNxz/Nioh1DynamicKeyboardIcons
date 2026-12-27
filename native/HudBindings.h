@@ -69,7 +69,9 @@ struct Table {
         next = 0;
     }
 
-    View* resolve(View* source, UINT* outWidth = nullptr, UINT* outHeight = nullptr) {
+    // The result owns a reference. Another thread can replace the cached view
+    // before the caller finishes binding this one.
+    ComPtr<View> resolve(View* source, UINT* outWidth = nullptr, UINT* outHeight = nullptr) {
         const std::lock_guard lock(mutex);
         if (marker.Get() != source) {
             ComPtr<ID3D11Resource> resource;
@@ -113,7 +115,7 @@ struct Table {
                 }
             }
         }
-        return view ? view.Get() : source;
+        return view ? view : ComPtr<View>(source);
     }
 };
 
@@ -147,7 +149,8 @@ inline void dispatchBind(std::size_t slotIndex, Context* context, UINT start, UI
         try {
             auto* const source = views[70 - start];
             UINT width = 0, height = 0;
-            auto* const replacement = sharedTable().resolve(source, &width, &height);
+            const auto resolved = sharedTable().resolve(source, &width, &height);
+            View* const replacement = resolved.Get();
             const bool replaced = replacement != source;
             if (!seenFirstT70.exchange(true, std::memory_order_relaxed) && onEvent) {
                 onEvent({EventKind::FirstT70, slotIndex, start, count, width, height, replaced});

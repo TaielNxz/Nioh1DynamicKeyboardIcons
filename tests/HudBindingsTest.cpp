@@ -90,6 +90,33 @@ HudTiles readBack8x1(ID3D11Device* device, ID3D11DeviceContext* immediate,
     return out;
 }
 
+// D3D11 releases private data interfaces when the object that holds them is destroyed.
+class DestructionProbe final : public IUnknown {
+public:
+    explicit DestructionProbe(std::atomic<bool>& destroyed) : destroyed_(destroyed) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** object) override {
+        if (!object) return E_POINTER;
+        *object = id == __uuidof(IUnknown) ? this : nullptr;
+        if (!*object) return E_NOINTERFACE;
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const auto remaining = --references_;
+        if (!remaining) {
+            destroyed_ = true;
+            delete this;
+        }
+        return remaining;
+    }
+
+private:
+    ~DestructionProbe() = default;
+    std::atomic<ULONG> references_{1};
+    std::atomic<bool>& destroyed_;
+};
+
 void exerciseDriver(D3D_DRIVER_TYPE driver, const std::string& label, bool required) {
     ComPtr<ID3D11Device> probeDevice;
     ComPtr<ID3D11DeviceContext> probeImmediate;
@@ -218,6 +245,29 @@ void exerciseDriver(D3D_DRIVER_TYPE driver, const std::string& label, bool requi
     worker.join();
     require(workerBound.Get() == deferredBound.Get(),
             label + ": worker thread deferred context did not reuse shared HUD SRV");
+
+    // 7. A resolved view must outlive a refresh performed before the caller binds it.
+    constexpr GUID probeId{0x5d0c4f1e, 0x7a52, 0x4c1b, {0x9b, 0x3e, 0x21, 0x64, 0x0a, 0x8f, 0x5c, 0x77}};
+    std::atomic<bool> destroyed{false};
+    auto& table = nioh::icons::hud::sharedTable();
+    gRevision.store(30, std::memory_order_release);
+    Sleep(120);
+    {
+        const auto held = table.resolve(marker.Get());
+        ComPtr<IUnknown> probe;
+        probe.Attach(new DestructionProbe(destroyed));
+        require(SUCCEEDED(held->SetPrivateDataInterface(probeId, probe.Get())),
+                label + ": could not attach the lifetime probe");
+        probe.Reset();
+        gRevision.store(31, std::memory_order_release);
+        Sleep(120);
+        const auto refreshed = table.resolve(marker.Get());
+        immediate->Flush();
+        require(refreshed != held, label + ": the HUD view was not refreshed");
+        require(!destroyed.load(), label + ": a refresh destroyed a view that was still in use");
+    }
+    immediate->Flush();
+    require(destroyed.load(), label + ": the replaced HUD view was leaked");
 
     nioh::icons::hud::uninstall();
 }
