@@ -1,5 +1,6 @@
 #include "EditorDelivery.h"
 #include "EditorGraphics.h"
+#include "HookInstall.h"
 #include "HostIdentity.h"
 #include "editor/EditorPromptPresenter.h"
 #include "editor/InterfaceIcons.h"
@@ -8,9 +9,15 @@
 #include <MinHook.h>
 #include <array>
 #include <atomic>
+#include <cstdint>
+#include <filesystem>
 #include <fstream>
+#include <map>
 #include <mutex>
+#include <optional>
 #include <set>
+#include <string>
+#include <string_view>
 #include <utility>
 
 extern "C" void EditorDeliveryRelay();
@@ -18,6 +25,7 @@ extern "C" void EditorDeliveryRelay();
 namespace {
 using namespace nioh::icons::editor;
 using nioh::icons::host::modulePath;
+using nioh::icons::host::pinModule;
 using nioh::icons::host::supportedHost;
 
 using DeliverText = std::uint8_t (*)(void*, std::uint32_t, const char16_t*, std::int32_t);
@@ -30,7 +38,6 @@ nioh::icons::EditorPromptHistory history;
 std::filesystem::path historyFile;
 std::filesystem::path integrationLogFile;
 std::mutex historyMutex;
-std::mutex interfaceLogMutex;
 std::mutex cachedHudMutex;
 std::optional<nioh::icons::HudTiles> cachedHudTiles;
 
@@ -126,6 +133,7 @@ std::optional<std::u16string> resolveReplacement(const EditorDelivery& delivery,
 
 // Only record symbol names, never translated text or user input.
 // Uses its own mutex so disk flushes never contend with historyMutex/currentHud().
+std::mutex interfaceLogMutex;
 std::ofstream interfaceLog;
 void traceSymbol(std::u16string_view name, unsigned code, unsigned profile,
                  const nioh::icons::InterfaceTiles& resolved) {
@@ -310,17 +318,20 @@ std::optional<RewrittenDeliveryText> resolveCompoundPromptReplacement(
 // the rewritten temporary does not need process-lifetime retention.
 void setPaneTextHook(void* pane, const char16_t* text, std::int32_t length) noexcept {
     const auto setText = originalSetPaneText.load(std::memory_order_acquire);
+    std::optional<RewrittenDeliveryText> replacement;
     if (text && !isControllerReferenceMenuVisible()) {
         try {
-            if (auto replacement = resolveCompoundPromptReplacement(text, length)) {
-                setText(pane, replacement->text.c_str(), replacement->length);
-                return;
-            }
+            replacement = resolveCompoundPromptReplacement(text, length);
         } catch (...) {
-            // Fall through to the original text on error.
+            // Keep the original text when replacement preparation fails.
         }
     }
-    setText(pane, text, length);
+    // Call the game outside the handler so a failure can never deliver the text twice.
+    if (replacement) {
+        setText(pane, replacement->text.c_str(), replacement->length);
+    } else {
+        setText(pane, text, length);
+    }
 }
 
 bool matchesTextBoxSetTextCode() noexcept {
@@ -331,18 +342,13 @@ bool matchesTextBoxSetTextCode() noexcept {
     return readGame(image + textBoxSetTextRva, actual) && actual == entry;
 }
 
-bool installTextBoxSetTextHook() noexcept {
-    if (!image || !matchesTextBoxSetTextCode()) return false;
-    auto* target = reinterpret_cast<void*>(image + textBoxSetTextRva);
-    void* trampoline = nullptr;
-    if (MH_CreateHook(target, reinterpret_cast<void*>(&setPaneTextHook), &trampoline) != MH_OK) {
-        return false;
+nioh::icons::hooks::InstallResult installTextBoxSetTextHook() noexcept {
+    if (!image || !matchesTextBoxSetTextCode()) {
+        return {"the text box code did not match the supported build"};
     }
-    originalSetPaneText.store(reinterpret_cast<SetPaneText>(trampoline), std::memory_order_release);
-    if (MH_EnableHook(target) == MH_OK) return true;
-    originalSetPaneText.store(nullptr, std::memory_order_release);
-    MH_RemoveHook(target);
-    return false;
+    auto* target = reinterpret_cast<void*>(image + textBoxSetTextRva);
+    return nioh::icons::hooks::install(target, reinterpret_cast<void*>(&setPaneTextHook),
+                                       originalSetPaneText);
 }
 
 std::optional<std::u16string> resolveGestureCaptionReplacement(const char16_t* text,
@@ -403,45 +409,44 @@ bool matchesImageCode() noexcept {
         readGame(image + symbolCallerRva - caller.size(), actualCaller) && actualCaller == caller;
 }
 
-bool install(HMODULE module, std::ostream& log) {
+bool install(std::ostream& log) {
     image = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     if (!image || !matchesImageCode()) {
         log << "Editor delivery code did not match the supported build.\n";
         return false;
     }
-    auto status = MH_Initialize();
+    const auto status = MH_Initialize();
     if (status != MH_OK) {
         log << "Hook initialization failed: " << MH_StatusToString(status) << '\n';
         return false;
     }
     auto* target = reinterpret_cast<void*>(image + deliverTextRva);
-    void* trampoline = nullptr;
-    status = MH_CreateHook(target, reinterpret_cast<void*>(&EditorDeliveryRelay), &trampoline);
-    if (status != MH_OK) {
-        log << "Hook creation failed: " << MH_StatusToString(status) << '\n';
-        MH_Uninitialize();
-        return false;
+    const auto hook = nioh::icons::hooks::install(
+        target, reinterpret_cast<void*>(&EditorDeliveryRelay), original);
+    if (hook) return true;
+    log << "Editor integration inactive: " << hook << ".\n";
+    // Keep MinHook's allocations if the hook could not be removed.
+    if (hook.recovery == MH_OK) {
+        const auto released = MH_Uninitialize();
+        if (released != MH_OK) {
+            log << "Hook library release failed: " << MH_StatusToString(released) << ".\n";
+        }
     }
-    HMODULE pinned{};
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-                           reinterpret_cast<LPCWSTR>(module), &pinned)) {
-        log << "Could not retain the editor module for the lifetime of the game.\n";
-        MH_RemoveHook(target);
-        MH_Uninitialize();
-        return false;
+    return false;
+}
+
+void logUnexpectedStop() noexcept {
+    try {
+        if (integrationLogFile.empty()) return;
+        std::ofstream log(integrationLogFile, std::ios::binary | std::ios::app);
+        log << "Startup stopped by an unexpected error. Features already reported as active remain active.\n";
+    } catch (...) {
     }
-    original.store(reinterpret_cast<DeliverText>(trampoline), std::memory_order_release);
-    status = MH_EnableHook(target);
-    if (status != MH_OK) {
-        log << "Editor hook activation failed: " << MH_StatusToString(status) << '\n';
-        MH_RemoveHook(target);
-        MH_Uninitialize();
-        return false;
-    }
-    return true;
 }
 
 DWORD WINAPI runEditorIntegration(void* module) noexcept {
+    // Hooks and this worker run code from the module, so it must never be unloaded.
+    const bool pinned = pinModule(static_cast<HMODULE>(module));
     try {
         const auto path = modulePath(static_cast<HMODULE>(module));
         if (!path) return 1;
@@ -449,6 +454,10 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
         std::ofstream log(integrationLogFile, std::ios::binary | std::ios::app);
         if (!log) return 1;
         log << "PID " << GetCurrentProcessId() << " | Editor integration started.\n";
+        if (!pinned) {
+            log << "Could not retain the editor module. Editor integration inactive.\n";
+            return 1;
+        }
         if (!supportedHost()) {
             log << "Unsupported executable. Editor integration inactive.\n";
             return 0;
@@ -457,19 +466,20 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
         bool atlasActive = false;
         {
             const std::lock_guard lock(historyMutex);
-            if (!install(static_cast<HMODULE>(module), log)) return 1;
-            if (nioh::icons::graphics::install(image, resolveInterface)) {
+            if (!install(log)) return 1;
+            const auto atlas = nioh::icons::graphics::install(image, resolveInterface);
+            if (atlas) {
                 history.enableIcons();
                 atlasActive = true;
                 gestureCaptionActive.store(matchesGestureCallerCode(), std::memory_order_release);
-                const bool compoundPromptsActive = installTextBoxSetTextHook();
+                const auto compoundPrompts = installTextBoxSetTextHook();
                 interfaceLog.open(path->parent_path() / L"InterfaceSymbols.log");
-                log << "Editor atlas handler active (155 tiles"
-                    << (gestureCaptionActive.load(std::memory_order_acquire) ? ", gesture captions=on" : "")
-                    << (compoundPromptsActive ? ", compound prompts=on" : "")
-                    << ").\n";
+                log << "Editor atlas handler active (155 tiles, gesture captions="
+                    << (gestureCaptionActive.load(std::memory_order_acquire) ? "on" : "off")
+                    << ", compound prompts=" << (compoundPrompts ? "on" : "off") << ").\n";
+                if (!compoundPrompts) log << "Compound prompts: " << compoundPrompts << ".\n";
             } else {
-                log << "Editor atlas unavailable. Using text labels.\n";
+                log << "Editor atlas unavailable: " << atlas << ". Using text labels.\n";
             }
             history.load(historyFile);
         }
@@ -483,10 +493,15 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
                 << ", immediate=" << (hudStatus.immediate ? "on" : "off")
                 << ", mt=" << (hudStatus.multithreaded ? "on" : "off")
                 << ", deferred=" << (hudStatus.deferred ? "on" : "off") << ")\n";
+            if (hudStatus.failure) log << "Dynamic HUD bridge: " << hudStatus.failure << ".\n";
+            if (!hudStatus.firstHookFailure) {
+                log << "Dynamic HUD bridge: first hook failure: " << hudStatus.firstHookFailure << ".\n";
+            }
         }
         log << "Editor integration active for the five action groups.\n";
         return 0;
     } catch (...) {
+        logUnexpectedStop();
         return 1;
     }
 }

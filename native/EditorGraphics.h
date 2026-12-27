@@ -1,12 +1,16 @@
 #pragma once
 
+#include "HookInstall.h"
 #include "HostIdentity.h"
 #include "editor/EditorAtlas.h"
 #include "editor/InterfaceIcons.h"
 #include <MinHook.h>
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
-#include <fstream>
+#include <filesystem>
+#include <string_view>
 
 namespace nioh::icons::graphics {
 using Handler = int (*)(void*, unsigned char, const char16_t*);
@@ -86,8 +90,12 @@ inline int handle(void* context, unsigned char code, const char16_t* token) noex
     const float sy = code == 8 ? field<float>(context, 0x8BC) : routine<Scale>(0xDCFCC0)();
     if (!(sx >= 1.f/48 && sx <= 16 && sy >= 1.f/48 && sy <= 16))
         return fallback(context, code, nativeToken);
-    const auto fontWidth = static_cast<std::uint16_t>(field<float>(context, 0x9D8));
-    const auto fontHeight = static_cast<std::uint16_t>(field<float>(context, 0x9DC));
+    const float rawFontWidth = field<float>(context, 0x9D8);
+    const float rawFontHeight = field<float>(context, 0x9DC);
+    if (!(rawFontWidth >= 0 && rawFontWidth <= 65535 && rawFontHeight >= 0 && rawFontHeight <= 65535))
+        return fallback(context, code, nativeToken);
+    const auto fontWidth = static_cast<std::uint16_t>(rawFontWidth);
+    const auto fontHeight = static_cast<std::uint16_t>(rawFontHeight);
     const int iconWidth = static_cast<int>(48 * sx);
     const int iconHeight = static_cast<int>(48 * sy);
     using Emit = void (*)(void*, const Data*, unsigned);
@@ -101,24 +109,28 @@ inline int handle(void* context, unsigned char code, const char16_t* token) noex
     return 0;
 }
 
-inline bool available() {
+// Returns the missing requirement, or null when the local graphics package is usable.
+inline const char* missingRequirement() {
     const auto hostPath = host::modulePath(nullptr);
-    if (!hostPath) return false;
+    if (!hostPath) return "the game path is unavailable";
     const auto root = hostPath->parent_path();
-    if (!GetModuleHandleW((root / L"d3d11.dll").c_str())) return false;
+    if (!GetModuleHandleW((root / L"d3d11.dll").c_str()))
+        return "the local 3DMigoto d3d11.dll is not loaded";
     const auto dir = root / L"DynamicInputIconsPreview";
     std::error_code ec;
     if (std::filesystem::file_size(dir / L"atlas48.dds", ec) != 128 + 768 * 480 * 4 || ec)
-        return false;
-    for (const auto* name : {L"buttons.ini", L"EditorAtlas.hlsl",
+        return "atlas48.dds is missing or has an unexpected size";
+    // Every custom wrapper includes both shared shader files.
+    for (const auto* name : {L"buttons.ini", L"EditorAtlas.hlsl", L"HudIcons.hlsl",
                              L"Custom_5e67cf9d8f543409.hlsl", L"Custom_f0eccd5df771e1a1.hlsl",
                              L"5e67cf9d8f543409-ps_replace.txt", L"f0eccd5df771e1a1-ps_replace.txt"})
-        if (!std::filesystem::is_regular_file(dir / name, ec)) return false;
-    return true;
+        if (!std::filesystem::is_regular_file(dir / name, ec))
+            return "a required preview shader or buttons.ini is missing";
+    return nullptr;
 }
 
-inline bool install(std::uintptr_t image, ResolveAction resolver) {
-    if (!available()) return false;
+inline hooks::InstallResult install(std::uintptr_t image, ResolveAction resolver) {
+    if (const auto* missing = missingRequirement()) return {missing};
     struct Signature { std::uintptr_t rva; unsigned char bytes[6]; };
     constexpr Signature expected[]{
         {0xDDDD30, {0x48,0x89,0x5C,0x24,0x10,0x48}},
@@ -131,15 +143,10 @@ inline bool install(std::uintptr_t image, ResolveAction resolver) {
     };
     for (const auto& sig : expected)
         if (std::memcmp(reinterpret_cast<void*>(image + sig.rva), sig.bytes, sizeof sig.bytes))
-            return false;
+            return {"the inline symbol code did not match the supported build"};
     base = image;
     resolveAction = resolver;
     auto* target = reinterpret_cast<void*>(image + 0xDDDD30);
-    void* trampoline{};
-    if (MH_CreateHook(target, reinterpret_cast<void*>(handle), &trampoline) != MH_OK) return false;
-    original.store(reinterpret_cast<Handler>(trampoline), std::memory_order_release);
-    if (MH_EnableHook(target) == MH_OK) return true;
-    MH_RemoveHook(target);
-    return false;
+    return hooks::install(target, reinterpret_cast<void*>(handle), original);
 }
 }

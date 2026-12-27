@@ -7,9 +7,12 @@
 namespace {
 
 using nioh::icons::host::modulePath;
+using nioh::icons::host::pinModule;
 using nioh::icons::host::supportedHost;
 
 DWORD WINAPI runDiagnostic(void* module) noexcept {
+    // Unloading the module would remove the code this worker is running.
+    if (!pinModule(static_cast<HMODULE>(module))) return 1;
     try {
         const auto path = modulePath(static_cast<HMODULE>(module));
         if (!path) return 1;

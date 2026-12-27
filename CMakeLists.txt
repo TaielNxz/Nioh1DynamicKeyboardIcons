@@ -77,6 +77,12 @@ if(BUILD_TESTING)
         target_link_libraries(HudBindingsTest PRIVATE DynamicInputIconsCore minhook crypt32 d3d11)
         target_compile_options(HudBindingsTest PRIVATE /W4 /permissive- /utf-8)
         add_test(NAME HudBindingsTest COMMAND HudBindingsTest)
+
+        add_executable(HookInstallTest tests/HookInstallTest.cpp)
+        target_include_directories(HookInstallTest PRIVATE native "${NIOH_MINHOOK_SOURCE_DIR}/include")
+        target_compile_features(HookInstallTest PRIVATE cxx_std_17)
+        target_compile_options(HookInstallTest PRIVATE /W4 /permissive- /utf-8)
+        add_test(NAME HookInstallTest COMMAND HookInstallTest)
     endif()
 
     add_executable(EditorDeliveryTest tests/EditorDeliveryTest.cpp)

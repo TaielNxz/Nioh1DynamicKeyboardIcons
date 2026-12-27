@@ -48,4 +48,10 @@ bool supportedHost() {
            digestSize == digest.size() && digest == supportedImageDigest;
 }
 
+bool pinModule(HMODULE module) noexcept {
+    HMODULE pinned = nullptr;
+    return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                              reinterpret_cast<LPCWSTR>(module), &pinned) != FALSE;
+}
+
 }

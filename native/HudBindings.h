@@ -1,5 +1,6 @@
 #pragma once
 
+#include "HookInstall.h"
 #include "HostIdentity.h"
 #include "editor/InterfaceIcons.h"
 #include <MinHook.h>
@@ -13,6 +14,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace nioh::icons::hud {
 using Microsoft::WRL::ComPtr;
@@ -38,6 +40,8 @@ struct InstallStatus {
     bool immediate = false;
     bool multithreaded = false;
     bool deferred = false;
+    const char* failure = nullptr; // Set when no hook could be attempted.
+    hooks::InstallResult firstHookFailure{};
     explicit operator bool() const noexcept { return hookedCount > 0; }
 };
 
@@ -197,7 +201,7 @@ inline std::optional<std::wstring> systemD3d11Path() {
     return path;
 }
 
-inline bool matchesPath(HMODULE module, const std::wstring& expected) noexcept {
+inline bool matchesPath(HMODULE module, const std::wstring& expected) {
     if (!module) return false;
     const auto actual = host::modulePath(module);
     return actual &&
@@ -224,7 +228,8 @@ inline HMODULE findLoadedModule(const std::wstring& expected) noexcept {
 
 // Obtain the real System32\d3d11.dll handle, bypassing 3DMigoto's load_library_redirect=2
 // so we hook the underlying D3D11 contexts instead of 3DMigoto's HackerContext wrapper.
-inline HMODULE loadSystemD3d11() noexcept {
+// The returned reference is kept for the process lifetime because the hooks patch this module.
+inline HMODULE loadSystemD3d11() {
     const auto expected = systemD3d11Path();
     if (!expected) return nullptr;
 
@@ -262,13 +267,14 @@ inline void* psSetSrvsTarget(Context* context) noexcept {
     return context ? (*reinterpret_cast<void***>(context))[8] : nullptr;
 }
 
-inline void uninstall() noexcept {
+// For isolated tests. The caller must guarantee that no hooked call is still running.
+// The game module keeps its hooks for the process lifetime. Returns false and keeps
+// the remaining state if a hook cannot be removed.
+inline bool uninstall() noexcept {
     for (std::size_t i = 0; i < activeSlots; ++i) {
-        if (hookedTargets[i]) {
-            MH_DisableHook(hookedTargets[i]);
-            MH_RemoveHook(hookedTargets[i]);
-            hookedTargets[i] = nullptr;
-        }
+        if (!hookedTargets[i]) continue;
+        if (MH_RemoveHook(hookedTargets[i]) != MH_OK) return false;
+        hookedTargets[i] = nullptr;
         originals[i].store(nullptr, std::memory_order_release);
     }
     activeSlots = 0;
@@ -278,13 +284,17 @@ inline void uninstall() noexcept {
     sharedTable().reset();
     reader = nullptr;
     onEvent = nullptr;
+    return true;
 }
 
 inline InstallStatus install(Read read, D3D_DRIVER_TYPE driver = D3D_DRIVER_TYPE_HARDWARE,
                              OnEvent eventCallback = nullptr) {
     InstallStatus status{};
     const auto runtime = loadSystemD3d11();
-    if (!runtime) return status;
+    if (!runtime) {
+        status.failure = "the system d3d11.dll is unavailable";
+        return status;
+    }
     const auto create = reinterpret_cast<decltype(&D3D11CreateDevice)>(
         GetProcAddress(runtime, "D3D11CreateDevice"));
     ComPtr<ID3D11Device> device;
@@ -292,6 +302,7 @@ inline InstallStatus install(Read read, D3D_DRIVER_TYPE driver = D3D_DRIVER_TYPE
     constexpr D3D_FEATURE_LEVEL levels[]{D3D_FEATURE_LEVEL_11_0};
     if (!create || FAILED(create(nullptr, driver, nullptr, 0, levels, 1, D3D11_SDK_VERSION,
                                  &device, nullptr, &context))) {
+        status.failure = "the discovery device could not be created";
         return status;
     }
 
@@ -338,7 +349,10 @@ inline InstallStatus install(Read read, D3D_DRIVER_TYPE driver = D3D_DRIVER_TYPE
         addCandidate(psSetSrvsTarget(deferredContext.Get()));
     }
 
-    if (!hasImm || candidateCount == 0) return status;
+    if (!hasImm || candidateCount == 0) {
+        status.failure = "PSSetShaderResources is outside the system d3d11.dll";
+        return status;
+    }
 
     reader = read;
     onEvent = eventCallback;
@@ -348,15 +362,10 @@ inline InstallStatus install(Read read, D3D_DRIVER_TYPE driver = D3D_DRIVER_TYPE
 
     activeSlots = 0;
     for (std::size_t i = 0; i < candidateCount; ++i) {
-        void* trampoline{};
-        if (MH_CreateHook(candidates[i], reinterpret_cast<void*>(detours[activeSlots]),
-                          &trampoline) != MH_OK) {
-            continue;
-        }
-        originals[activeSlots].store(reinterpret_cast<Bind>(trampoline), std::memory_order_release);
-        if (MH_EnableHook(candidates[i]) != MH_OK) {
-            originals[activeSlots].store(nullptr, std::memory_order_release);
-            MH_RemoveHook(candidates[i]);
+        const auto hook = hooks::install(candidates[i], reinterpret_cast<void*>(detours[activeSlots]),
+                                         originals[activeSlots]);
+        if (!hook) {
+            if (status.firstHookFailure) status.firstHookFailure = hook;
             continue;
         }
         hookedTargets[activeSlots] = candidates[i];

@@ -269,7 +269,7 @@ void exerciseDriver(D3D_DRIVER_TYPE driver, const std::string& label, bool requi
     immediate->Flush();
     require(destroyed.load(), label + ": the replaced HUD view was leaked");
 
-    nioh::icons::hud::uninstall();
+    require(nioh::icons::hud::uninstall(), label + ": HUD hooks could not be removed");
 }
 
 void runTests() {
