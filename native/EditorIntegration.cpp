@@ -131,6 +131,7 @@ std::optional<std::u16string> resolveReplacement(const EditorDelivery& delivery,
     return replacement;
 }
 
+#ifdef NIOH_TRACE_INTERFACE_SYMBOLS
 // Only record symbol names, never translated text or user input.
 // Uses its own mutex so disk flushes never contend with historyMutex/currentHud().
 std::mutex interfaceLogMutex;
@@ -160,6 +161,7 @@ void traceSymbol(std::u16string_view name, unsigned code, unsigned profile,
     }
     interfaceLog << std::endl;
 }
+#endif
 
 bool isMenuVisible(std::uintptr_t manager, std::uintptr_t slotOffset) noexcept {
     std::uintptr_t menu{};
@@ -248,7 +250,9 @@ nioh::icons::InterfaceTiles resolveInterface(std::u16string_view name, unsigned 
             const std::lock_guard lock(historyMutex);
             resolved = nioh::icons::interfaceTiles(history, name, profile, readBindings(settings), code);
         }
+#ifdef NIOH_TRACE_INTERFACE_SYMBOLS
         traceSymbol(name, code, profile, resolved);
+#endif
         return resolved;
     } catch (...) {
         return {};
@@ -473,7 +477,12 @@ DWORD WINAPI runEditorIntegration(void* module) noexcept {
                 atlasActive = true;
                 gestureCaptionActive.store(matchesGestureCallerCode(), std::memory_order_release);
                 const auto compoundPrompts = installTextBoxSetTextHook();
-                interfaceLog.open(path->parent_path() / L"InterfaceSymbols.log");
+#ifdef NIOH_TRACE_INTERFACE_SYMBOLS
+                {
+                    const std::lock_guard traceLock(interfaceLogMutex);
+                    interfaceLog.open(path->parent_path() / L"InterfaceSymbols.log");
+                }
+#endif
                 log << "Editor atlas handler active (155 tiles, gesture captions="
                     << (gestureCaptionActive.load(std::memory_order_acquire) ? "on" : "off")
                     << ", compound prompts=" << (compoundPrompts ? "on" : "off") << ").\n";

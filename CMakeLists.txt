@@ -20,6 +20,7 @@ endif()
 include(CTest)
 option(NIOH_BUILD_DIAGNOSTIC "Build the local diagnostic module" OFF)
 option(NIOH_BUILD_EDITOR_INTEGRATION "Build the experimental live editor module" OFF)
+option(NIOH_TRACE_INTERFACE_SYMBOLS "Record interface symbols from the editor module in a diagnostic log" OFF)
 
 if(BUILD_TESTING OR NIOH_BUILD_DIAGNOSTIC)
     add_library(DynamicInputIconsDiagnosticReport STATIC native/DiagnosticReport.cpp)
@@ -58,6 +59,9 @@ if(NIOH_BUILD_EDITOR_INTEGRATION)
     target_link_libraries(Nioh1DynamicInputIconsEditor PRIVATE DynamicInputIconsCore minhook crypt32)
     target_compile_options(Nioh1DynamicInputIconsEditor PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8>)
+    if(NIOH_TRACE_INTERFACE_SYMBOLS)
+        target_compile_definitions(Nioh1DynamicInputIconsEditor PRIVATE NIOH_TRACE_INTERFACE_SYMBOLS)
+    endif()
     add_custom_command(TARGET Nioh1DynamicInputIconsEditor POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NIOH_MINHOOK_SOURCE_DIR}/LICENSE.txt"
             "$<TARGET_FILE_DIR:Nioh1DynamicInputIconsEditor>/MinHook-LICENSE.txt")
