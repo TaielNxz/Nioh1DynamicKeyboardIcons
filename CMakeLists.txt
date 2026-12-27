@@ -80,6 +80,8 @@ if(BUILD_TESTING)
     add_executable(EditorDeliveryTest tests/EditorDeliveryTest.cpp)
     target_include_directories(EditorDeliveryTest PRIVATE native)
     target_link_libraries(EditorDeliveryTest PRIVATE DynamicInputIconsCore)
+    target_compile_options(EditorDeliveryTest PRIVATE
+        "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/W4;/permissive->")
     add_test(NAME EditorDeliveryTest COMMAND EditorDeliveryTest)
 
     add_test(NAME IconConfiguratorTest
